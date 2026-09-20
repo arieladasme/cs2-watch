@@ -92,3 +92,17 @@ func TestParseMapList(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// The map picker once filled up with the tail of a "status" dump, because the RCON
+// connection had slipped a reply behind and every single-field line counted as a map.
+func TestParseMapListSkipsStatusDump(t *testing.T) {
+	dump := `---------spawngroups----
+---------players--------
+#end
+fy_simpsons 3378012955
+`
+	got := parseMapList(dump)
+	if len(got) != 1 || got[0] != (MapEntry{Name: "fy_simpsons", WorkshopID: "3378012955"}) {
+		t.Fatalf("got %+v", got)
+	}
+}

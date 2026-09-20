@@ -30,12 +30,31 @@ type MapEntry struct {
 	WorkshopID string `json:"workshop_id,omitempty"`
 }
 
+// isMapName keeps separator lines and console noise ("---------players--------",
+// "#end") out of the picker: a CS2 map name is only letters, digits and underscores.
+func isMapName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // parseMapList reads "name [workshop id]" lines. Anything else (an "Unknown command"
 // reply, an error message) is skipped rather than shown as a map.
 func parseMapList(out string) []MapEntry {
 	maps := []MapEntry{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Fields(line)
+		if len(f) == 0 || !isMapName(f[0]) {
+			continue
+		}
 		switch {
 		case len(f) == 1:
 			maps = append(maps, MapEntry{Name: f[0]})
