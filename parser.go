@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"time"
 )
 
 // Log line grammar, from real server captures (see testdata/log-samples.txt):
@@ -52,7 +53,11 @@ type ChatMsg struct {
 	Team     string `json:"team"`
 	Msg      string `json:"msg"`
 	TeamOnly bool   `json:"team_only"`
+	// Panel clock, not the log's: the game server stamps its lines in UTC.
+	Time string `json:"time"`
 }
+
+func chatNow() string { return time.Now().Format("15:04:05") }
 
 type parsedPlayer struct {
 	name, steamID, team string
@@ -89,7 +94,7 @@ func (h *Hub) applyLocked(line string) bool {
 		p := player(m, 1)
 		_, existed := h.roster[p.userID]
 		h.ensureLocked(p) // a chatting player is in-game even if we missed their connect
-		msg := ChatMsg{Name: p.name, Team: p.team, Msg: m[6], TeamOnly: m[5] != ""}
+		msg := ChatMsg{Name: p.name, Team: p.team, Msg: m[6], TeamOnly: m[5] != "", Time: chatNow()}
 		h.chat = append(h.chat, msg)
 		if len(h.chat) > 100 {
 			h.chat = h.chat[len(h.chat)-100:]
@@ -122,7 +127,7 @@ func (h *Hub) applyLocked(line string) bool {
 		return true
 	}
 	if m := reConSay.FindStringSubmatch(line); m != nil {
-		msg := ChatMsg{Name: "Console", Msg: m[1]}
+		msg := ChatMsg{Name: "Console", Msg: m[1], Time: chatNow()}
 		h.chat = append(h.chat, msg)
 		if len(h.chat) > 100 {
 			h.chat = h.chat[len(h.chat)-100:]

@@ -1,5 +1,8 @@
 <script>
 	import { onMount } from 'svelte';
+	import { slide, fade } from 'svelte/transition';
+	import { fmtLine } from '$lib/logline.js';
+	import { t, setLang, currentLang } from '$lib/i18n.svelte.js';
 
 	let token = $state('');
 	let tokenInput = $state('');
@@ -12,8 +15,21 @@
 	let autoscroll = $state(true);
 	let tab = $state('log');
 	let meta = $state({ quick_commands: [], maps: [] });
-	let mapSel = $state('');
 	let bansList = $state([]);
+	let servers = $state([]);
+	let sel = $state('');
+	let form = $state(null); // server being added or edited, null = form closed
+	let formError = $state('');
+	let gotMeta = $state(false);
+	let gotStream = $state(false);
+
+	// Animations are a nicety: someone who asked the OS for less motion gets none.
+	function dur(ms) {
+		const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+		return { duration: reduce ? 0 : ms };
+	}
+	let stats = $state(null);
+	let statsError = $state('');
 	let sayMsg = $state('');
 	let banSteamId = $state('');
 	let banReason = $state('');
@@ -25,17 +41,28 @@
 
 	const roster = $derived(game.roster ?? []);
 	const hasRoster = $derived(roster.length > 0);
+	const server = $derived(servers.find((s) => s.id === sel) ?? null);
+	// A GunGame server gets the stats tab and the map list; a generic one only what
+	// every CS2 server has. The map list still shows if that server configured one.
+	const isGunGame = $derived(server?.kind === 'gungame');
+	const hasMaps = $derived((meta.maps ?? []).length > 0);
+	const mapsOut = $derived((meta.maps ?? []).filter((m) => m.state === 'off').length);
+	const mapsIn = $derived((meta.maps ?? []).length - mapsOut);
+	// A server is 'loading' until both halves arrived: the map list and buttons
+	// come from /meta, the roster and log from the event stream.
+	const loading = $derived(!!sel && (!gotMeta || !gotStream));
 
 	function connect() {
-		if (!token) return;
+		if (!token || !sel) return;
 		localStorage.setItem('cs2watch_token', token);
 		es?.close();
-		es = new EventSource(`/events?token=${encodeURIComponent(token)}`);
+		es = new EventSource(`/events?server=${encodeURIComponent(sel)}&token=${encodeURIComponent(token)}`);
 		es.onopen = () => (connected = true);
 		es.onerror = () => (connected = false); // EventSource retries on its own
 		es.onmessage = (e) => {
 			const ev = JSON.parse(e.data);
 			if (ev.type === 'snapshot') {
+				gotStream = true;
 				game = ev.data.state ?? game;
 				lines = ev.data.lines ?? [];
 				chat = ev.data.chat ?? [];
@@ -58,32 +85,110 @@
 		fetchMeta();
 	}
 
+	// Switching servers throws away everything that belonged to the previous one:
+	// its log, its chat and its roster would be nonsense next to the new server's.
+	function selectServer(id) {
+		if (id === sel) return;
+		sel = id;
+		localStorage.setItem('cs2watch_server', id);
+		gotMeta = false;
+		gotStream = false;
+		lines = [];
+		chat = [];
+		stats = null;
+		bansList = [];
+		game = { map: '', game_state: '', score_ct: '', score_t: '', players: [], roster: [] };
+		meta = { quick_commands: [], maps: [] };
+		connect();
+		if (tab === 'bans') loadBans();
+		if (tab === 'stats') loadStats();
+	}
+
 	async function fetchMeta() {
+		if (!sel) return;
 		try {
-			const r = await fetch('/api/meta', { headers: { Authorization: `Bearer ${token}` } });
-			if (r.ok) meta = await r.json();
+			const r = await fetch(`/api/s/${sel}/meta`, { headers: { Authorization: `Bearer ${token}` } });
+			if (r.ok) {
+				meta = await r.json();
+				gotMeta = true;
+			}
 		} catch {}
+	}
+
+	async function loadServers() {
+		if (!token) return;
+		try {
+			const r = await fetch('/api/servers', { headers: { Authorization: `Bearer ${token}` } });
+			if (!r.ok) return;
+			servers = await r.json();
+			if (!servers.some((s) => s.id === sel)) {
+				const saved = localStorage.getItem('cs2watch_server');
+				selectServer(servers.some((s) => s.id === saved) ? saved : (servers[0]?.id ?? ''));
+			}
+		} catch {}
+	}
+
+	function openForm(s) {
+		formError = '';
+		form = s
+			? { ...s, rcon_password: '', mysql_dsn: '', editing: true }
+			: { id: '', name: '', game_server: '', rcon_password: '', kind: 'generic', maps_command: '', mysql_dsn: '' };
+	}
+
+	async function saveServer(e) {
+		e.preventDefault();
+		formError = '';
+		try {
+			const r = await fetch('/api/servers', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+				body: JSON.stringify(form)
+			});
+			const j = await r.json();
+			if (!j.ok) {
+				formError = j.error ?? String(r.status);
+				return;
+			}
+			form = null;
+			await loadServers();
+		} catch (err) {
+			formError = err.message;
+		}
+	}
+
+	async function deleteServer(s) {
+		if (!confirm(t('confirmDeleteServer', s.name || s.id))) return;
+		await fetch(`/api/servers/${s.id}`, {
+			method: 'DELETE',
+			headers: { Authorization: `Bearer ${token}` }
+		}).catch(() => {});
+		form = null;
+		if (s.id === sel) sel = '';
+		await loadServers();
 	}
 
 	function saveToken(e) {
 		e.preventDefault();
 		token = tokenInput.trim();
-		connect();
+		loadServers();
 	}
 
 	async function run(command) {
-		if (!command) return;
+		if (!command) return '';
+		let output;
 		try {
-			const r = await fetch('/api/rcon', {
+			const r = await fetch(`/api/s/${sel}/rcon`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
 				body: JSON.stringify({ command })
 			});
 			const j = await r.json();
-			consoleLog.push({ command, output: j.ok ? j.output : `error: ${j.error ?? r.status}` });
+			output = j.ok ? j.output : `error: ${j.error ?? r.status}`;
 		} catch (err) {
-			consoleLog.push({ command, output: `error: ${err.message}` });
+			output = `error: ${err.message}`;
 		}
+		consoleLog.push({ command, output });
+		return output;
 	}
 
 	function send(e) {
@@ -98,7 +203,7 @@
 	}
 
 	async function api(path, body) {
-		const r = await fetch(path, {
+		const r = await fetch(`/api/s/${sel}${path}`, {
 			method: body ? 'POST' : 'GET',
 			headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
 			body: body ? JSON.stringify(body) : undefined
@@ -108,15 +213,30 @@
 
 	async function loadBans() {
 		try {
-			bansList = (await api('/api/bans')) ?? [];
+			bansList = (await api('/bans')) ?? [];
 		} catch {}
 	}
 
+	async function loadStats() {
+		statsError = '';
+		try {
+			const d = await api('/stats');
+			if (d.ok) stats = d;
+			else statsError = d.error ?? 'sin datos';
+		} catch (err) {
+			statsError = err.message;
+		}
+	}
+
+	function mins(seconds) {
+		return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+	}
+
 	async function ban(p) {
-		const reason = prompt(`Ban ${p.name} — razón:`);
+		const reason = prompt(t('banPrompt', p.name));
 		if (reason === null) return;
 		try {
-			await api('/api/bans', { steamid: p.steamid, name: p.name, reason });
+			await api('/bans', { steamid: p.steamid, name: p.name, reason });
 			consoleLog.push({ command: `ban ${p.name}`, output: `banned ${p.steamid}` });
 			loadBans();
 		} catch (err) {
@@ -129,7 +249,7 @@
 		const steamid = banSteamId.trim();
 		if (!steamid) return;
 		try {
-			await api('/api/bans', { steamid, reason: banReason.trim() });
+			await api('/bans', { steamid, reason: banReason.trim() });
 			banSteamId = '';
 			banReason = '';
 			loadBans();
@@ -139,8 +259,8 @@
 	}
 
 	async function unban(steamid) {
-		if (!confirm(`Unban ${steamid}?`)) return;
-		await api('/api/unban', { steamid }).catch(() => {});
+		if (!confirm(t('unbanPrompt', steamid))) return;
+		await api('/unban', { steamid }).catch(() => {});
 		loadBans();
 	}
 
@@ -155,30 +275,52 @@
 		navigator.clipboard?.writeText(sid);
 	}
 
-	function openTab(t) {
-		tab = t;
-		if (t === 'bans') loadBans();
+	// Log notes arrive as { k, v }: k is a translation key, v a name the server gave us.
+	function noteText(n) {
+		if (!n) return '';
+		if (!n.k) return n.v ?? '';
+		return n.v ? t(n.k, n.v) : t(n.k);
 	}
 
-	function changeMap() {
-		if (mapSel) run(mapSel);
+	function toggleLang() {
+		setLang(currentLang() === 'es' ? 'en' : 'es');
+	}
+
+	function openTab(tabName) {
+		tab = tabName;
+		if (tabName === 'bans') loadBans();
+		if (tabName === 'stats') loadStats();
+	}
+
+	// Workshop maps need host_workshop_map; the stock ar_* ones only answer to changelevel.
+	function changeMap(m) {
+		if (!confirm(t('confirmChange', m.name))) return;
+		run(m.workshop_id ? `host_workshop_map ${m.workshop_id}` : `changelevel ${m.name}`);
+	}
+
+	// GG1MapChooser's setnextmap: the vote at the end of the match still overrides it.
+	function setNextMap(m) {
+		run(`setnextmap ${m.name}`);
+		setTimeout(fetchMeta, 500); // the cvar is set a beat after the command lands
+	}
+
+	// GGExtras moves the map between GGMCmaps.json and GGMCmaps.disabled.json. The one being
+	// played only leaves at the next map change; the next map has to be swapped first.
+	async function toggleMap(m) {
+		if (m.state) {
+			await run(`ggx_map_on ${m.name}`);
+			return fetchMeta();
+		}
+		await fetchMeta(); // next_map is polled once a minute; decide on a fresh one
+		if (m.name === meta.next_map) return alert(t('mapIsNext', m.name));
+		if (!confirm(t(m.name === game.map ? 'confirmOffCurrent' : 'confirmOff', m.name))) return;
+		const out = await run(`ggx_map_off ${m.name}`);
+		await fetchMeta();
+		if (!meta.maps.some((x) => x.name === m.name && x.state)) alert(out); // refused: say why
 	}
 
 	function hsPct(p) {
 		return p.frags > 0 ? Math.round((p.hs / p.frags) * 100) + '%' : '—';
-	}
-
-	function teamTag(t) {
-		return t === 'TERRORIST' ? 'T' : t === 'CT' ? 'CT' : t === 'Spectator' ? 'SPEC' : '—';
-	}
-
-	function lineClass(line) {
-		if (line.includes(' killed ')) return 'kill';
-		if (line.includes(' say ') || line.includes(' say_team ')) return 'chat';
-		if (line.includes('connected') || line.includes('entered the game') || line.includes('disconnected'))
-			return 'conn';
-		if (line.includes('rcon from')) return 'rcon';
-		return '';
 	}
 
 	function fmtDuration(s) {
@@ -205,10 +347,12 @@
 
 	onMount(() => {
 		token = localStorage.getItem('cs2watch_token') ?? '';
-		if (token) connect();
+		if (token) loadServers(); // picks a server, which connects the stream
+		const listTimer = setInterval(loadServers, 5000); // ping, players and map of every server
 		const metaTimer = setInterval(() => token && fetchMeta(), 60000); // map pool can change server-side
 		return () => {
 			es?.close();
+			clearInterval(listTimer);
 			clearInterval(metaTimer);
 		};
 	});
@@ -221,63 +365,126 @@
 		<span class="brand">cs2-watch</span>
 		<span class="dot" class:on={connected}></span>
 		{#if connected || game.map}
-			{#if meta.server}<span class="ip">IP {meta.server}</span>{/if}
-			<span class="map">{game.map || '—'}</span>
+			{#if server}<span class="ip">{server.name || server.hostname || server.addr}</span>{/if}
+			<span class="map">{game.map || server?.map || '—'}</span>
 			<span class="phase">{game.game_state || '—'}</span>
 			<span class="score"><b class="ct">CT {game.score_ct || 0}</b> : <b class="t">{game.score_t || 0} T</b></span>
-			<span class="count">{hasRoster ? roster.length : (game.players ?? []).length} players</span>
+			<span class="count">{hasRoster ? roster.length : (game.players ?? []).length} {t('players')}</span>
 		{/if}
 		{#if !connected}
 			<form class="tokenform" onsubmit={saveToken}>
-				<input type="password" placeholder="auth token" bind:value={tokenInput} />
-				<button>connect</button>
+				<input type="password" placeholder={t('authToken')} bind:value={tokenInput} />
+				<button>{t('connect')}</button>
 			</form>
 		{/if}
-		<label class="scroll"><input type="checkbox" bind:checked={autoscroll} /> autoscroll</label>
+		<label class="scroll"><input type="checkbox" bind:checked={autoscroll} /> {t('autoscroll')}</label>
 		<span class="links">
+			<button class="langbtn" onclick={toggleLang} title="español / english">{currentLang() === 'es' ? 'EN' : 'ES'}</button>
 			<a href="https://github.com/arieladasme/cs2-watch" target="_blank" rel="noopener">GitHub</a>
-			<a href="https://ko-fi.com/arieladasme" target="_blank" rel="noopener" title="apoya el proyecto">☕</a>
+			<a href="https://ko-fi.com/arieladasme" target="_blank" rel="noopener" title={t('support')}>☕</a>
 		</span>
 	</header>
 
-	{#if connected}
+	{#if token}
+		<table class="servers">
+			<thead>
+				<tr>
+					<th>{t('srvName')}</th>
+					<th>{t('srvAddr')}</th>
+					<th>{t('srvKind')}</th>
+					<th>{t('maps')}</th>
+					<th class="num">{t('players')}</th>
+					<th class="num">{t('srvPing')}</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each servers as s}
+					<tr class:selected={s.id === sel} onclick={() => selectServer(s.id)}>
+						<td class="name">
+							<span class="dot" class:on={s.online}></span>
+							{s.name || s.hostname || s.id}
+						</td>
+						<td class="mono">{s.addr}</td>
+						<td><span class="kind">{s.kind === 'gungame' ? 'gungame' : t('srvGeneric')}</span></td>
+						<td class="mono">{s.online ? s.map : '—'}</td>
+						<td class="num">{s.online ? `${s.players}/${s.max_players}` : '—'}</td>
+						<td class="num">{s.online ? `${s.ping_ms} ms` : t('srvOffline')}</td>
+						<td class="acts">
+							<button class="mapbtn" title={t('srvEdit')} onclick={(e) => (e.stopPropagation(), openForm(s))}>✎</button>
+						</td>
+					</tr>
+				{:else}
+					<tr><td colspan="7" class="empty">{t('srvNone')}</td></tr>
+				{/each}
+			</tbody>
+		</table>
 		<div class="actions">
 			{#each meta.quick_commands ?? [] as qc}
-				<button onclick={() => run(qc.command)}>{qc.label}</button>
+				<button onclick={() => run(qc.command)}>{qc.label_key ? t(qc.label_key) : qc.label}</button>
 			{/each}
-			{#if (meta.maps ?? []).length}
-				<span class="sep"></span>
-				<select bind:value={mapSel}>
-					<option value="" disabled selected>map…</option>
-					{#each meta.maps as m}<option value={m.workshop_id ? `host_workshop_map ${m.workshop_id}` : `changelevel ${m.name}`}>{m.name}</option>{/each}
-				</select>
-				<button onclick={changeMap} disabled={!mapSel}>changelevel</button>
-			{/if}
+			<span class="sep"></span>
+			<button onclick={() => openForm(null)}>{t('srvAdd')}</button>
 		</div>
+	{/if}
+
+	{#if form}
+		<form class="srvform" onsubmit={saveServer} transition:slide={dur(160)}>
+			<label>{t('srvId')}<input bind:value={form.id} readonly={form.editing} placeholder="mi-server" /></label>
+			<label>{t('srvName')}<input bind:value={form.name} placeholder="Mi servidor" /></label>
+			<label>{t('srvAddr')}<input bind:value={form.game_server} placeholder="1.2.3.4:27015" /></label>
+			<label>
+				{t('srvRcon')}
+				<input type="password" bind:value={form.rcon_password} placeholder={form.editing ? t('srvKeep') : ''} />
+			</label>
+			<label>
+				{t('srvKind')}
+				<select bind:value={form.kind}>
+					<option value="generic">{t('srvGeneric')}</option>
+					<option value="gungame">gungame</option>
+				</select>
+			</label>
+			<label>{t('srvMapsCommand')}<input bind:value={form.maps_command} placeholder="ggx_maps" /></label>
+			<label>
+				{t('srvDsn')}
+				<input type="password" bind:value={form.mysql_dsn} placeholder={form.editing ? t('srvKeep') : 'user:pass@tcp(host:3306)/db'} />
+			</label>
+			<div class="srvformacts">
+				<button>{t('srvSave')}</button>
+				<button type="button" onclick={() => (form = null)}>{t('srvCancel')}</button>
+				{#if form.editing}
+					<button type="button" class="danger" onclick={() => deleteServer(form)}>{t('srvDelete')}</button>
+				{/if}
+				{#if formError}<span class="srverror">{formError}</span>{/if}
+			</div>
+		</form>
+	{/if}
+
+	{#if loading}
+		<div class="loadingbar" transition:fade={dur(140)}>{t('loadingServer')}</div>
 	{/if}
 
 	<main>
 		<aside>
 			{#if hasRoster}
 				<table>
-					<thead><tr><th></th><th>player</th><th>K</th><th>D</th><th>ping</th><th></th></tr></thead>
+					<thead><tr><th>{t('player')}</th><th>K</th><th>D</th><th>{t('ping')}</th><th></th></tr></thead>
 					<tbody>
 						{#each roster as p}
 							<tr>
-								<td class="team {p.team === 'TERRORIST' ? 't' : p.team === 'CT' ? 'ct' : ''}">{teamTag(p.team)}</td>
 								<td class="name" title="A: {p.assists} · HS: {hsPct(p)}{p.addr ? ' · ' + p.addr.split(':')[0] : ''}">
-									<div>{p.bot ? '[BOT] ' : ''}{p.name}</div>
+									<div class={p.team === 'TERRORIST' ? 't' : p.team === 'CT' ? 'ct' : ''}>{p.bot ? '[BOT] ' : ''}{p.name}</div>
 									{#if !p.bot && p.steamid}
-										<button class="sid" title="click = copiar" onclick={() => copySid(p.steamid)}>{p.steamid}</button>
+										<button class="sid" title={t('copySteamId')} onclick={() => copySid(p.steamid)}>{p.steamid}</button>
 									{/if}
 								</td>
 								<td class="num">{p.frags}</td>
 								<td class="num">{p.deaths}</td>
 								<td class="num">{p.bot ? '—' : p.ping}</td>
 								<td class="acts">
-									<button class="kickbtn" title="kick" onclick={() => kick(p)}>✕</button>
+									<button class="kickbtn" title={t('kick')} onclick={() => kick(p)}>✕</button>
 									{#if !p.bot && p.steamid}
-										<button class="banbtn" title="ban" onclick={() => ban(p)}>⛔</button>
+										<button class="banbtn" title={t('ban')} onclick={() => ban(p)}>⛔</button>
 									{/if}
 								</td>
 							</tr>
@@ -286,12 +493,49 @@
 				</table>
 			{:else}
 				<table>
-					<thead><tr><th>player</th><th>score</th><th>time</th></tr></thead>
+					<thead><tr><th>{t('player')}</th><th>{t('score')}</th><th>{t('time')}</th></tr></thead>
 					<tbody>
 						{#each game.players ?? [] as p}
 							<tr><td>{p.name || '(bot)'}</td><td class="num">{p.score}</td><td>{fmtDuration(p.duration_s)}</td></tr>
 						{:else}
-							<tr><td colspan="3" class="empty">no players</td></tr>
+							<tr><td colspan="3" class="empty">{t('noPlayers')}</td></tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+
+			{#if hasMaps}
+				<div class="maphead">
+					<span>{t('maps')} · {mapsIn}{mapsOut ? ` · ${t('mapsOff', mapsOut)}` : ''}</span>
+				</div>
+				<table class="maps">
+					<tbody>
+						{#each meta.maps as m}
+							<tr
+								class:current={m.name === game.map}
+								class:played={m.name !== game.map && (meta.recent_maps ?? []).includes(m.name)}
+								class:off={m.state === 'off'}
+								class:pending={m.state === 'pending'}
+							>
+								<td
+									class="name"
+									title={m.state === 'off' ? t('offMap') : m.state === 'pending' ? t('pendingMap') : m.workshop_id ? t('workshopMap', m.workshop_id) : t('builtinMap')}
+								>{m.name}</td>
+								<td class="acts">
+									{#if m.state !== 'off'}
+										<button class="mapbtn" title={t('changeNow')} onclick={() => changeMap(m)}>▶</button>
+										<button
+											class="mapbtn"
+											class:isnext={m.name === meta.next_map}
+											title={m.name === meta.next_map ? t('alreadyNext') : t('setNext')}
+											onclick={() => setNextMap(m)}>»</button>
+									{/if}
+									<button
+										class="mapbtn"
+										title={m.state === 'off' ? t('restoreMap') : m.state === 'pending' ? t('keepMap') : t('removeMap')}
+										onclick={() => toggleMap(m)}>{m.state ? '+' : '✕'}</button>
+								</td>
+							</tr>
 						{/each}
 					</tbody>
 				</table>
@@ -300,40 +544,121 @@
 
 		<section class="right">
 			<nav class="tabs">
-				<button class:active={tab === 'log'} onclick={() => openTab('log')}>Log</button>
-				<button class:active={tab === 'chat'} onclick={() => openTab('chat')}>Chat {chat.length ? `(${chat.length})` : ''}</button>
-				<button class:active={tab === 'bans'} onclick={() => openTab('bans')}>Bans {bansList.length ? `(${bansList.length})` : ''}</button>
+				<button class:active={tab === 'log'} onclick={() => openTab('log')}>{t('tabLog')}</button>
+				<button class:active={tab === 'chat'} onclick={() => openTab('chat')}>{t('tabChat')} {chat.length ? `(${chat.length})` : ''}</button>
+				<button class:active={tab === 'bans'} onclick={() => openTab('bans')}>{t('tabBans')} {bansList.length ? `(${bansList.length})` : ''}</button>
+				{#if isGunGame}
+					<button class:active={tab === 'stats'} onclick={() => openTab('stats')}>{t('tabStats')}</button>
+				{/if}
 			</nav>
 			{#if tab === 'log'}
 				<div class="log" bind:this={logBox}>
 					{#each lines as line}
-						<div class="line {lineClass(line)}">{line}</div>
+						{@const f = fmtLine(line)}
+						{#if f.kind !== 'assist'}
+						<div class="line {f.kind}" title={line}>
+							{#if f.t}<span class="ts">{f.t}</span>{/if}
+							{#if f.kind === 'kill'}
+								<span class={f.a.team}>{f.a.name}</span>
+								<span class="weap">{f.self ? '☠' : ''}{f.weapon}{f.hs ? ' ⌖' : ''}</span>
+								{#if f.b}<span class={f.b.team}>{f.b.name}</span>{/if}
+							{:else if f.kind === 'conn'}
+								<span class="sign">{f.sign}</span>
+								<span class={f.a.team}>{f.a.name}</span>
+								<span class="note">{noteText(f.note)}</span>
+							{:else if f.kind === 'rcon'}
+								<span class="sign">»</span><span class="note">{f.text}</span>
+							{:else if f.kind === 'world'}
+								<span class="sign">●</span><span class="note">{f.text}</span>
+							{:else}
+								<span class="note">{f.text}</span>
+							{/if}
+						</div>
+						{/if}
 					{/each}
 				</div>
 			{:else if tab === 'chat'}
 				<div class="log chatlog" bind:this={chatBox}>
 					{#each chat as c}
 						<div class="line">
+							{#if c.time}<span class="ts">{c.time}</span>{/if}
 							<span class={c.team === 'TERRORIST' ? 't' : c.team === 'CT' ? 'ct' : ''}>{c.name}</span
 							>{c.team_only ? ' (team)' : ''}: <span class="msg">{c.msg}</span>
 						</div>
 					{:else}
-						<div class="empty">no chat yet</div>
+						<div class="empty">{t('noChat')}</div>
 					{/each}
 				</div>
 				<form class="sayform" onsubmit={sendSay}>
-					<input placeholder="decir algo en el server…" bind:value={sayMsg} />
-					<button>say</button>
+					<input placeholder={t('sayPlaceholder')} bind:value={sayMsg} />
+					<button>{t('say')}</button>
 				</form>
+			{:else if tab === 'stats'}
+				<div class="log statspane">
+					{#if statsError}
+						<div class="empty">{t('statsError', statsError)}</div>
+					{:else if !stats}
+						<div class="empty">{t('loading')}</div>
+					{:else}
+						<h3>{t('topMaps')}</h3>
+						<table>
+							<thead><tr><th>{t('maps')}</th><th>{t('matches')}</th><th>{t('avgLength')}</th><th>{t('maxHumans')}</th><th>{t('lastPlayed')}</th></tr></thead>
+							<tbody>
+								{#each stats.maps as m}
+									<tr>
+										<td>{m.map}</td>
+										<td>{m.matches}</td>
+										<td>{mins(m.avg_seconds)}</td>
+										<td>{m.max_humans}</td>
+										<td>{m.last}</td>
+									</tr>
+								{:else}
+									<tr><td colspan="5" class="empty">{t('noMatches')}</td></tr>
+								{/each}
+							</tbody>
+						</table>
+
+						<h3>{t('allTimeWins')}</h3>
+						<table>
+							<thead><tr><th>{t('player')}</th><th>{t('wins')}</th></tr></thead>
+							<tbody>
+								{#each stats.top as t}
+									<tr><td>{t.name}</td><td>{t.wins}</td></tr>
+								{:else}
+									<tr><td colspan="2" class="empty">{t('noWins')}</td></tr>
+								{/each}
+							</tbody>
+						</table>
+
+						<h3>{t('lastMatches')}</h3>
+						<table>
+							<thead><tr><th>{t('maps')}</th><th>{t('winner')}</th><th>{t('length')}</th><th>{t('humans')}</th><th>{t('bots')}</th><th>{t('ended')}</th></tr></thead>
+							<tbody>
+								{#each stats.recent as m}
+									<tr>
+										<td>{m.map}</td>
+										<td>{m.winner || '—'}</td>
+										<td>{mins(m.seconds)}</td>
+										<td>{m.humans}</td>
+										<td>{m.bots}</td>
+										<td>{m.ended}</td>
+									</tr>
+								{:else}
+									<tr><td colspan="6" class="empty">{t('noMatches')}</td></tr>
+								{/each}
+							</tbody>
+						</table>
+					{/if}
+				</div>
 			{:else}
 				<div class="log banspane">
 					<form class="banform" onsubmit={manualBan}>
-						<input placeholder="steamid ([U:1:xxxx])" bind:value={banSteamId} />
-						<input placeholder="razón" bind:value={banReason} />
-						<button>ban offline</button>
+						<input placeholder={t('banSteamId')} bind:value={banSteamId} />
+						<input placeholder={t('banReason')} bind:value={banReason} />
+						<button>{t('banOffline')}</button>
 					</form>
 					<table>
-						<thead><tr><th>name</th><th>steamid</th><th>ip</th><th>razón</th><th>fecha</th><th></th></tr></thead>
+						<thead><tr><th>{t('name')}</th><th>steamid</th><th>{t('banIp')}</th><th>{t('banReason')}</th><th>{t('banDate')}</th><th></th></tr></thead>
 						<tbody>
 							{#each bansList as b}
 								<tr>
@@ -342,10 +667,10 @@
 									<td>{b.ip ? b.ip.split(':')[0] : '—'}</td>
 									<td>{b.reason || '—'}</td>
 									<td>{new Date(b.created_at).toLocaleString()}</td>
-									<td><button class="kickbtn" onclick={() => unban(b.steamid)}>unban</button></td>
+									<td><button class="kickbtn" onclick={() => unban(b.steamid)}>{t('unban')}</button></td>
 								</tr>
 							{:else}
-								<tr><td colspan="6" class="empty">sin bans</td></tr>
+								<tr><td colspan="6" class="empty">{t('noBans')}</td></tr>
 							{/each}
 						</tbody>
 					</table>
@@ -362,8 +687,8 @@
 			{/each}
 		</div>
 		<form onsubmit={send}>
-			<input placeholder="rcon command… (status, mp_restartgame 1, …)" bind:value={cmd} />
-			<button>send</button>
+			<input placeholder={t('rconPlaceholder')} bind:value={cmd} />
+			<button>{t('send')}</button>
 		</form>
 	</footer>
 </div>
@@ -378,9 +703,13 @@
 		font-size: 13px;
 	}
 	.app {
-		display: grid;
-		grid-template-rows: auto auto 1fr auto;
+		/* Column flex, not a fixed grid: the server list and the server form are
+		   rows that come and go, and counting them wrong gave the button bar the
+		   leftover height. */
+		display: flex;
+		flex-direction: column;
 		height: 100vh;
+		min-height: 0;
 	}
 	header {
 		display: flex;
@@ -415,6 +744,7 @@
 	main {
 		display: grid;
 		grid-template-columns: 400px 1fr;
+		flex: 1;
 		min-height: 0;
 	}
 	aside { border-right: 1px solid #232b33; overflow-y: auto; }
@@ -423,9 +753,6 @@
 	th { color: #8a949c; position: sticky; top: 0; background: #101418; }
 	.num { text-align: right; }
 	.name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.team { font-weight: bold; }
-	.team.ct { color: #6ea8dc; }
-	.team.t { color: #d9a05b; }
 	.kickbtn, .banbtn {
 		background: none;
 		border: none;
@@ -436,6 +763,94 @@
 	.kickbtn:hover { color: #e06c60; }
 	.banbtn:hover { color: #e8a33d; }
 	.acts { white-space: nowrap; }
+	.servers { border-bottom: 1px solid #232b33; flex: none; }
+	/* Hover and selection move, nothing else: this panel is read while a match is
+	   running and animated rows would fight with the log scrolling underneath. */
+	button, .servers tbody tr, .tabs button, .mapbtn, .langbtn, .sid {
+		transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+	}
+	.tabs button { transition: color 120ms ease, border-color 160ms ease; }
+	.line, .maps tr, .statspane tr { transition: background-color 120ms ease; }
+	.line:hover, .maps tr:hover, .statspane tbody tr:hover { background: #151b22; }
+	@media (prefers-reduced-motion: reduce) {
+		*, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+	}
+	.loadingbar {
+		flex: none;
+		padding: 0.3rem 0.75rem;
+		color: #e8a33d;
+		background: #1a1710;
+		border-bottom: 1px solid #332a17;
+	}
+	.servers th { font-size: 11px; }
+	.servers tbody tr { cursor: pointer; }
+	.servers tbody tr:hover { background: #151b22; }
+	.servers tr.selected { background: #17202a; }
+	.servers tr.selected .name { color: #e6edf3; font-weight: bold; }
+	.servers .name { max-width: 260px; }
+	.servers .mono { font-size: 12px; color: #9aa4ad; }
+	.servers .dot { display: inline-block; margin-right: 0.35rem; }
+	.kind {
+		font-size: 10px;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: #8a949c;
+		border: 1px solid #2a333c;
+		border-radius: 3px;
+		padding: 0.05rem 0.3rem;
+	}
+	.srvform {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 0.75rem;
+		padding: 0.6rem 0.75rem;
+		background: #12171d;
+		border-bottom: 1px solid #232b33;
+	}
+	.srvform label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 11px; color: #8a949c; }
+	.srvform input, .srvform select { min-width: 170px; }
+	.srvformacts { display: flex; align-items: flex-end; gap: 0.5rem; }
+	.srvformacts .danger { color: #e06c60; border-color: #5a2f2c; }
+	.srverror { color: #e06c60; font-size: 12px; align-self: center; }
+	.langbtn {
+		background: none;
+		border: 1px solid #2a333c;
+		color: #8a949c;
+		border-radius: 3px;
+		cursor: pointer;
+		font-family: inherit;
+		font-size: 11px;
+		padding: 0.1rem 0.35rem;
+	}
+	.langbtn:hover { color: #e6edf3; border-color: #3b4650; }
+	.maphead {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		color: #8a949c;
+		background: #101418;
+		padding: 0.35rem 0.45rem;
+		border-top: 1px solid #232b33;
+		border-bottom: 1px solid #1a2128;
+	}
+	.maphead .nextmap { color: #d9b05b; }
+	.maps tr.played .name { color: #d9a05b; }
+	.mapbtn.isnext { color: #98c379; border-color: #3f6b46; }
+	.maps td { padding: 0.15rem 0.45rem; }
+	.maps .name { max-width: 250px; }
+	.maps tr.current .name { color: #98c379; }
+	.maps tr.off .name { color: #5c6670; text-decoration: line-through; }
+	.maps tr.pending .name { font-style: italic; text-decoration: line-through dotted; }
+	.mapbtn {
+		background: #1b222a;
+		border: 1px solid #2a333c;
+		color: #9aa4ad;
+		border-radius: 3px;
+		cursor: pointer;
+		padding: 0 0.35rem;
+		font-family: inherit;
+	}
+	.mapbtn:hover { color: #e6edf3; border-color: #3b4650; }
 	.sid {
 		background: none;
 		border: none;
@@ -450,6 +865,21 @@
 	.sayform input, .banform input { flex: 1; }
 	.banform { border-top: none; padding: 0 0 0.5rem 0; }
 	.banspane table { font-size: 12px; }
+	/* Tables here have 2-6 short columns; the global width:100% spread them across
+	   the whole panel and left the numbers floating far from their map name. */
+	.statspane table { font-size: 12px; margin-bottom: 0.8rem; width: auto; max-width: 760px; }
+	.statspane th, .statspane td { padding-right: 1.4rem; white-space: nowrap; }
+	.statspane td:not(:first-child), .statspane th:not(:first-child) { text-align: right; }
+	.statspane td:first-child { min-width: 190px; }
+	.statspane h3 {
+		font-size: 12px;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: #7d8992;
+		margin: 0.9rem 0 0.3rem;
+	}
+	.statspane h3:first-child { margin-top: 0.2rem; }
+	.ts { color: #5a646c; margin-right: 0.35rem; }
 	.empty { color: #5a646c; padding: 0.5rem; }
 	.right { display: flex; flex-direction: column; min-height: 0; }
 	.tabs { display: flex; border-bottom: 1px solid #232b33; }
@@ -466,6 +896,11 @@
 	.log { flex: 1; overflow-y: auto; padding: 0.4rem 0.6rem; }
 	.line { white-space: pre-wrap; word-break: break-all; line-height: 1.45; }
 	.line.kill { color: #e06c60; }
+	.line .weap { color: #7d8992; margin: 0 0.35rem; }
+	.line .sign { color: #5a646c; margin-right: 0.3rem; }
+	.line .note { color: #8b959d; }
+	.line.rcon .note { color: #c678dd; }
+	.line.world .note { color: #d9b05b; }
 	.line.chat { color: #98c379; }
 	.line.conn { color: #61afef; }
 	.line.rcon { color: #c678dd; }

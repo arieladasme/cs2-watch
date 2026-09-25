@@ -93,6 +93,14 @@ func TestParseMapList(t *testing.T) {
 	}
 }
 
+func TestParseMapListState(t *testing.T) {
+	got := parseMapList("ar_shoots off\nfy_iceworld 3070238628 pending\naim_deagle 3070 foo\n")
+	want := []MapEntry{{Name: "ar_shoots", State: "off"}, {Name: "fy_iceworld", WorkshopID: "3070238628", State: "pending"}}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 // The map picker once filled up with the tail of a "status" dump, because the RCON
 // connection had slipped a reply behind and every single-field line counted as a map.
 func TestParseMapListSkipsStatusDump(t *testing.T) {
@@ -104,5 +112,37 @@ fy_simpsons 3378012955
 	got := parseMapList(dump)
 	if len(got) != 1 || got[0] != (MapEntry{Name: "fy_simpsons", WorkshopID: "3378012955"}) {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestParserChatCarriesTime(t *testing.T) {
+	h := NewHub(100)
+	h.ApplyLogLines([]string{
+		`09/20/2026 - 16:10:01.618 - "Ariel<12><[U:1:123]><CT>" say "hola"`,
+		`09/20/2026 - 16:10:02.000 - "Console<0>" say "GunGame match starting!"`,
+	})
+	for _, c := range h.chat {
+		if c.Time == "" {
+			t.Fatalf("chat line without a clock: %+v", c)
+		}
+	}
+}
+
+func TestPanelEchoFilter(t *testing.T) {
+	const from = `09/20/2026 - 16:10:01.733 - rcon from "186.104.88.80:11266": command `
+	noise := []string{`"status"`, `"log on"`, `"logaddress_add_http \"https://x.trycloudflare.com/ingest\""`, `"ggx_maps"`}
+	for _, n := range noise {
+		if !isPanelEcho(from+n, "ggx_maps") {
+			t.Errorf("should be filtered: %s", n)
+		}
+	}
+	keep := []string{`"bot_quota 14"`, `"mp_restartgame 1"`, `"say hola"`}
+	for _, k := range keep {
+		if isPanelEcho(from+k, "ggx_maps") {
+			t.Errorf("operator command was filtered: %s", k)
+		}
+	}
+	if isPanelEcho(`09/20/2026 - 16:10:01.618 - "Ariel<12><[U:1:123]><CT>" say "status"`, "ggx_maps") {
+		t.Error("chat must never be filtered as an echo")
 	}
 }

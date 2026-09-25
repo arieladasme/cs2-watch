@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"regexp"
 	"strconv"
@@ -43,6 +44,11 @@ func parseStatus(out string) map[int]netInfo {
 			continue
 		}
 		id, _ := strconv.Atoi(m[1])
+		// CS2 prints a human in userid 0 as 65280 (0xFF00) while the log says <0>;
+		// without this the player shows up twice.
+		if id >= 0xFF00 && id < 0xFFFF {
+			id -= 0xFF00
+		}
 		ping, _ := strconv.Atoi(m[3])
 		infos[id] = netInfo{Name: m[8], Ping: ping, Addr: m[7], Bot: m[2] == "BOT"}
 	}
@@ -52,20 +58,26 @@ func parseStatus(out string) map[int]netInfo {
 	return infos
 }
 
-func statusLoop(rc *RconClient, hub *Hub) {
+func statusLoop(ctx context.Context, s *Server) {
 	errLogged := false
-	for ; ; time.Sleep(10 * time.Second) {
-		out, err := rc.Exec("status")
-		if err != nil {
+	for {
+		out, err := s.rc.Exec("status")
+		switch {
+		case err != nil:
 			if !errLogged {
-				log.Printf("status poll: %v (retrying quietly)", err)
+				log.Printf("[%s] status poll: %v (retrying quietly)", s.cfg.ID, err)
 				errLogged = true
 			}
-			continue
+		default:
+			errLogged = false
+			if infos := parseStatus(out); infos != nil {
+				s.hub.SetNetInfo(infos)
+			}
 		}
-		errLogged = false
-		if infos := parseStatus(out); infos != nil {
-			hub.SetNetInfo(infos)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(10 * time.Second):
 		}
 	}
 }

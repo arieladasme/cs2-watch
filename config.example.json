@@ -1,14 +1,65 @@
 {
-  "game_server": "192.168.1.128:27015",
-  "rcon_password": "changeme",
   "listen": "127.0.0.1:8080",
-  "ingest_url": "http://127.0.0.1:8080/ingest",
-  "auth_token": "changeme-long-random",
-  "maps": ["ar_shoots", "ar_pool_day", "ar_baggage"],
-  "quick_commands": [
-    { "label": "End warmup", "command": "mp_warmup_end" },
-    { "label": "Restart round", "command": "mp_restartgame 1" },
-    { "label": "Wake server", "command": "sv_hibernate_when_empty 0" },
-    { "label": "Kick bots", "command": "bot_kick" }
+  "auth_token": "cambia-esto-por-un-token-largo",
+  "ingest_base_url": "https://tu-tunel.trycloudflare.com",
+  "servers": [
+    {
+      "id": "gungame",
+      "name": "Mi servidor GunGame",
+      "kind": "gungame",
+      "game_server": "1.2.3.4:27015",
+      "rcon_password": "tu-clave-rcon",
+      "maps_command": "ggx_maps",
+      "mysql_dsn": "usuario:clave@tcp(host:3306)/base?timeout=8s",
+      "bans_file": "bans-gungame.json",
+      "quick_commands": [
+        {
+          "label": "End warmup",
+          "command": "mp_warmup_end",
+          "label_key": "cmdEndWarmup"
+        },
+        {
+          "label": "Restart round",
+          "command": "mp_restartgame 1",
+          "label_key": "cmdRestartRound"
+        },
+        {
+          "label": "Wake server",
+          "command": "sv_hibernate_when_empty 0"
+        },
+        {
+          "label": "Kick bots",
+          "command": "bot_kick"
+        },
+        {
+          "label": "+T",
+          "command": "bot_add_t"
+        },
+        {
+          "label": "-T",
+          "command": "bot_kick t"
+        },
+        {
+          "label": "+CT",
+          "command": "bot_add_ct"
+        },
+        {
+          "label": "-CT",
+          "command": "bot_kick ct"
+        }
+      ]
+    },
+    {
+      "id": "casual",
+      "name": "Mi servidor casual",
+      "kind": "generic",
+      "game_server": "5.6.7.8:27015",
+      "rcon_password": "otra-clave-rcon",
+      "maps": [
+        "de_dust2",
+        "de_mirage"
+      ],
+      "bans_file": "bans-casual.json"
+    }
   ]
 }

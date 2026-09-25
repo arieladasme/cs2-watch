@@ -72,6 +72,10 @@ func TestParseStatusRows(t *testing.T) {
 	if human.Bot || human.Ping != 23 || human.Addr != "192.168.1.50:27005" || human.Name != "Ariel" {
 		t.Errorf("human row = %+v", human)
 	}
+	slot0 := parseStatus("---------players--------\n65280    02:35    3    0     active 786432 190.164.93.30:62291 'pAkRi'\n#end\n")
+	if p, ok := slot0[0]; !ok || p.Name != "pAkRi" {
+		t.Errorf("userid 0 printed as 65280 must map to 0, got %+v", slot0)
+	}
 	if parseStatus("garbage with no players section") != nil {
 		t.Error("unrecognized output must return nil, not an empty roster wipe")
 	}

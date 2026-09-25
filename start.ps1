@@ -1,4 +1,4 @@
-# Starts cs2-watch against a remote game server: quick tunnel -> fresh ingest_url -> panel.
+# Starts cs2-watch against remote game servers: quick tunnel -> fresh ingest_base_url -> panel.
 # Ctrl+C stops both. Needs cloudflared.exe next to this script.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -23,9 +23,9 @@ try {
 
     # Regex edit keeps the file's formatting; WriteAllText writes UTF-8 without BOM (Go's JSON parser rejects a BOM).
     $cfg = [IO.File]::ReadAllText($cfgPath)
-    $oldUrl = ([regex]'"ingest_url"\s*:\s*"([^"]*)"').Match($cfg).Groups[1].Value
+    $oldUrl = ([regex]'"ingest_base_url"\s*:\s*"([^"]*)"').Match($cfg).Groups[1].Value
     $token = ([regex]'"auth_token"\s*:\s*"([^"]*)"').Match($cfg).Groups[1].Value
-    $cfg = $cfg -replace '"ingest_url"\s*:\s*"[^"]*"', "`"ingest_url`": `"$url/ingest`""
+    $cfg = $cfg -replace '"ingest_base_url"\s*:\s*"[^"]*"', "`"ingest_base_url`": `"$url`""
     [IO.File]::WriteAllText($cfgPath, $cfg)
     Write-Host "Tunnel: $url"
 
@@ -36,12 +36,17 @@ try {
         try { if ($c.ConnectAsync('127.0.0.1', 8080).Wait(300)) { break } } catch {} finally { $c.Dispose() }
     }
 
-    # The server keeps POSTing to every URL ever registered; drop the previous run's dead one.
-    if ($oldUrl -and $oldUrl -ne "$url/ingest") {
-        $body = @{ command = "logaddress_del_http `"$oldUrl`"" } | ConvertTo-Json
+    # Every game server keeps POSTing to every URL ever registered; drop the previous
+    # run's dead one on each of them (each server has its own /ingest/<id> path).
+    if ($oldUrl -and $oldUrl -ne $url) {
+        $auth = @{ Authorization = "Bearer $token" }
         try {
-            Invoke-RestMethod http://127.0.0.1:8080/api/rcon -Method Post -Body $body -ContentType 'application/json' `
-                -Headers @{ Authorization = "Bearer $token" } | Out-Null
+            $servers = Invoke-RestMethod http://127.0.0.1:8080/api/servers -Headers $auth
+            foreach ($s in $servers) {
+                $body = @{ command = "logaddress_del_http `"$oldUrl/ingest/$($s.id)`"" } | ConvertTo-Json
+                Invoke-RestMethod "http://127.0.0.1:8080/api/s/$($s.id)/rcon" -Method Post -Body $body `
+                    -ContentType 'application/json' -Headers $auth | Out-Null
+            }
         } catch { Write-Warning "Could not remove old log address: $_" }
     }
 

@@ -26,6 +26,10 @@ No plugins to install on the game server. No database. One binary.
 - 💬 **Chat tab** — player chat separated from the raw log, plus *say* to talk to the server
 - ⚡ **Quick commands** — configurable action bar (end warmup, restart, kick bots, …) and one-click `changelevel`
 - ⌨️ **RCON console** — free-form command input with output history
+- 🖥️ **Multiple servers** — one panel for all of them: a list on top with hostname, map, players and
+  ping (A2S), add/edit/remove from the UI, and a `kind` per server so a GunGame one gets its stats tab and
+  map list while a plain server only shows what every CS2 server has
+- 🌍 **English and Spanish**, switched from the header
 - 📊 **Server header** — map, game phase, CT/T scores (straight from log POST headers)
 - 🔁 **Self-registering** — configures `logaddress_add_http` on the game server itself via RCON, and re-registers automatically after a server restart
 - 🔒 **Token auth**, binds to localhost by default, RCON password never leaves the panel host
@@ -43,16 +47,29 @@ No plugins to install on the game server. No database. One binary.
 
    ```json
    {
-     "game_server": "192.168.1.50:27015",
-     "rcon_password": "yourpassword",
      "listen": "127.0.0.1:8080",
-     "ingest_url": "http://127.0.0.1:8080/ingest",
-     "auth_token": "a-long-random-string"
+     "auth_token": "a-long-random-string",
+     "ingest_base_url": "http://127.0.0.1:8080",
+     "servers": [
+       {
+         "id": "gungame",
+         "name": "My GunGame server",
+         "kind": "gungame",
+         "game_server": "192.168.1.50:27015",
+         "rcon_password": "yourpassword",
+         "maps_command": "ggx_maps"
+       }
+     ]
    }
    ```
 
    > `game_server` must be the machine's LAN IP — CS2 binds RCON on it, **not** on 127.0.0.1.
-   > `ingest_url` is this panel's `/ingest` endpoint *as reachable from the game server*.
+   > `ingest_base_url` is this panel *as reachable from the game server*; each server posts to
+   > `<base>/ingest/<id>`.
+   > A single-server config from an older version still works: it is migrated to a server called
+   > `default` on startup.
+
+   You can also add servers from the panel itself — **Add server** in the action bar.
 
 3. Run and open:
 
@@ -63,25 +80,40 @@ No plugins to install on the game server. No database. One binary.
 
 ### Remote game server (panel behind NAT)
 
-The game server must reach `/ingest`. With [`cloudflared.exe`](https://github.com/cloudflare/cloudflared/releases) next to the binary, double-click `start.cmd`: it opens a quick tunnel, writes the new `ingest_url` into `config.json`, removes the previous run's log address from the server and opens the panel. Close with Ctrl+C.
+Each game server must reach `/ingest/<id>`. With [`cloudflared.exe`](https://github.com/cloudflare/cloudflared/releases) next to the binary, double-click `start.cmd`: it opens a quick tunnel, writes the new `ingest_base_url` into `config.json`, removes the previous run's log address from every server and opens the panel. Close with Ctrl+C.
 
 ## Config reference
 
+Top level:
+
 | Key | Meaning | Default |
 |---|---|---|
+| `auth_token` | Static token for the panel UI/API | — required |
+| `servers` | The servers to administer (see below) | — required |
+| `listen` | Panel bind address | `127.0.0.1:8080` |
+| `ingest_base_url` | This panel's public base URL; logs go to `<base>/ingest/<id>` | — |
+
+Per server:
+
+| Key | Meaning | Default |
+|---|---|---|
+| `id` | Slug used in URLs and file names (`a-z`, `0-9`, `-`, `_`) | — required |
 | `game_server` | CS2 server `host:port` (LAN IP) | — required |
 | `rcon_password` | RCON password | — required |
-| `auth_token` | Static token for the panel UI/API | — required |
-| `listen` | Panel bind address | `127.0.0.1:8080` |
-| `ingest_url` | URL the game server POSTs logs to | — |
-| `maps` | Static map list for the changelevel picker | — |
+| `name` | Label in the server list | the A2S hostname |
+| `kind` | `gungame` unlocks the stats tab and the map list; anything else is a plain server | `generic` |
+| `maps` | Static map list for the map picker | — |
 | `maps_command` | RCON command that prints the server's maps, one `name [workshop_id]` per line; asked live, overrides `maps`. Workshop maps change with `host_workshop_map` | — |
+| `mysql_dsn` | Read-only game database for the stats tab: `user:pass@tcp(host:3306)/db` | — |
+| `bans_file` | Panel-enforced ban list for this server | `bans-<id>.json` |
+| `quick_commands` | Action-bar buttons (`label`, optional `label_key` for translation, `command`) | a sensible set |
 
 ## Security model
 
 - The panel binds to `127.0.0.1` by default; opt into LAN with `"listen": "0.0.0.0:8080"`.
 - Every UI/API request needs the `auth_token` (Bearer header, or `?token=` for the SSE stream).
-- `/ingest` accepts POSTs only from the configured game server IP (or loopback).
+- `/ingest/<id>` accepts POSTs only from that server's IP (or loopback).
+- The server list never returns RCON passwords or database DSNs, only whether they are set.
 - RCON is never exposed — the browser only ever talks to this panel.
 
 ## Development
@@ -97,7 +129,6 @@ Real log samples captured from a live CS2 server (including the `X-Game-*` heade
 
 - Visual kill feed panel
 - Log history + search (SQLite)
-- Multi-server support
 - Optional CS2-SimpleAdmin integration for server-side bans
 
 ## ❤️ Support
