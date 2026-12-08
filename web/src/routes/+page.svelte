@@ -13,6 +13,10 @@
 	let cmd = $state('');
 	let consoleLog = $state([]);
 	let autoscroll = $state(true);
+	let logFilter = $state('');
+	const shown = $derived(
+		logFilter.trim() ? lines.filter((l) => l.toLowerCase().includes(logFilter.trim().toLowerCase())) : lines
+	);
 	let tab = $state('log');
 	let meta = $state({ quick_commands: [], maps: [] });
 	let bansList = $state([]);
@@ -195,7 +199,21 @@
 		e.preventDefault();
 		const command = cmd.trim();
 		cmd = '';
+		histPos = -1;
+		if (command && history[0] !== command) history = [command, ...history].slice(0, 50);
 		run(command);
+	}
+
+	// Up/Down walk the commands already sent, like a shell.
+	let history = $state([]);
+	let histPos = -1;
+	function histKey(e) {
+		if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+		const next = histPos + (e.key === 'ArrowUp' ? 1 : -1);
+		if (next < -1 || next >= history.length) return;
+		e.preventDefault();
+		histPos = next;
+		cmd = next === -1 ? '' : history[next];
 	}
 
 	// Inline confirmation instead of native dialogs: { kind: 'kick'|'ban'|'cmd', ... }
@@ -348,7 +366,7 @@
 	}
 
 	$effect(() => {
-		void lines.length;
+		void shown.length;
 		void tab;
 		if (autoscroll && logBox) logBox.scrollTop = logBox.scrollHeight;
 	});
@@ -400,7 +418,7 @@
 		<span class="links">
 			<button class="langbtn" onclick={toggleLang} title="español / english">{currentLang() === 'es' ? 'EN' : 'ES'}</button>
 			<a href="https://github.com/arieladasme/cs2-watch" target="_blank" rel="noopener">GitHub</a>
-			<a href="https://ko-fi.com/waha_" target="_blank" rel="noopener" title={t('support')}>☕</a>
+			<a href="https://ko-fi.com/waha_" target="_blank" rel="noopener" title={t('support')}>🍺</a>
 		</span>
 	</header>
 
@@ -597,10 +615,13 @@
 				{#if isGunGame}
 					<button class:active={tab === 'stats'} onclick={() => openTab('stats')}>{t('tabStats')}</button>
 				{/if}
+				{#if tab === 'log'}
+					<input class="logfilter" type="search" placeholder={t('filterLog')} aria-label={t('filterLog')} bind:value={logFilter} />
+				{/if}
 			</nav>
 			{#if tab === 'log'}
 				<div class="log" role="log" aria-live="off" aria-label={t('tabLog')} bind:this={logBox}>
-					{#each lines as line}
+					{#each shown as line}
 						{@const f = fmtLine(line)}
 						{#if f.kind !== 'assist'}
 						<div class="line {f.kind}" title={line}>
@@ -738,7 +759,7 @@
 			{/each}
 		</div>
 		<form onsubmit={send}>
-			<input placeholder={t('rconPlaceholder')} bind:value={cmd} />
+			<input placeholder={t('rconPlaceholder')} bind:value={cmd} onkeydown={histKey} />
 			<button>{t('send')}</button>
 		</form>
 	</footer>
@@ -953,7 +974,8 @@
 	.ts { color: #86919a; margin-right: 0.35rem; }
 	.empty { color: #86919a; padding: 0.5rem; }
 	.right { display: flex; flex-direction: column; min-height: 0; }
-	.tabs { display: flex; border-bottom: 1px solid #232b33; }
+	.tabs { display: flex; align-items: center; border-bottom: 1px solid #232b33; }
+	.logfilter { margin-left: auto; margin-right: 0.5rem; width: 14rem; max-width: 40%; padding: 0.2rem 0.45rem; }
 	.tabs button {
 		background: none;
 		border: none;
