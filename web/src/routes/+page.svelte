@@ -400,7 +400,7 @@
 		<span class="links">
 			<button class="langbtn" onclick={toggleLang} title="español / english">{currentLang() === 'es' ? 'EN' : 'ES'}</button>
 			<a href="https://github.com/arieladasme/cs2-watch" target="_blank" rel="noopener">GitHub</a>
-			<a href="https://ko-fi.com/arieladasme" target="_blank" rel="noopener" title={t('support')}>☕</a>
+			<a href="https://ko-fi.com/waha_" target="_blank" rel="noopener" title={t('support')}>☕</a>
 		</span>
 	</header>
 
