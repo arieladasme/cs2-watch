@@ -769,6 +769,7 @@
 		padding: 0.5rem 0.75rem;
 		background: #161c22;
 		border-bottom: 1px solid #232b33;
+		flex-wrap: wrap;
 	}
 	.brand { font-weight: bold; color: #e8a33d; }
 	.dot { width: 9px; height: 9px; border-radius: 50%; background: #b33; }
@@ -776,6 +777,8 @@
 	.ct { color: #6ea8dc; }
 	.t { color: #d9a05b; }
 	.count, .phase { color: #8a949c; }
+	.score { font-size: 17px; font-weight: bold; font-variant-numeric: tabular-nums; }
+	.map { font-size: 14px; color: #e8e8e8; }
 	.ip { color: #e8e8e8; user-select: all; }
 	.tokenform, footer form { display: flex; gap: 0.4rem; flex: 1; }
 	.scroll { margin-left: auto; color: #8a949c; user-select: none; }
@@ -833,6 +836,13 @@
 	.tabs button { transition: color 120ms ease, border-color 160ms ease; }
 	.line, .maps tr, .statspane tr { transition: background-color 120ms ease; }
 	.line:hover, .maps tr:hover, .statspane tbody tr:hover { background: #151b22; }
+	/* Narrow windows: roster on top of the log instead of squeezing both. */
+	@media (max-width: 900px) {
+		main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
+		aside { border-right: none; border-bottom: 1px solid #232b33; }
+		.servers th:nth-child(2), .servers td:nth-child(2),
+		.servers th:nth-child(3), .servers td:nth-child(3) { display: none; }
+	}
 	@media (prefers-reduced-motion: reduce) {
 		*, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 	}
