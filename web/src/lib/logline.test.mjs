@@ -28,14 +28,14 @@ test('team switch reports the destination team, not the origin', () => {
 });
 
 test('unknown lines survive as text', () => {
-	const f = fmtLine(at('algo que no reconocemos'));
+	const f = fmtLine(at('something we do not recognize'));
 	assert.equal(f.kind, '');
-	assert.equal(f.text, 'algo que no reconocemos');
+	assert.equal(f.text, 'something we do not recognize');
 });
 
 test('a line without the timestamp prefix is left alone', () => {
-	const f = fmtLine('sin fecha');
-	assert.equal(f.text, 'sin fecha');
+	const f = fmtLine('no timestamp');
+	assert.equal(f.text, 'no timestamp');
 	assert.equal(f.t, '');
 });
 

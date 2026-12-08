@@ -116,7 +116,7 @@ func TestFixMojibake(t *testing.T) {
 	if got, want := fixMojibake(mangled), "\U0001f52a || GKS ||"; got != want {
 		t.Errorf("fixMojibake = %q, want %q", got, want)
 	}
-	for _, plain := range []string{"plain ascii", "ya está bien", "🔪 ok"} {
+	for _, plain := range []string{"plain ascii", "café already fine", "🔪 ok"} {
 		if got := fixMojibake(plain); got != plain {
 			t.Errorf("fixMojibake(%q) = %q, should be left alone", plain, got)
 		}

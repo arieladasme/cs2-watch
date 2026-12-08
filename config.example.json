@@ -1,16 +1,16 @@
 {
   "listen": "127.0.0.1:8080",
-  "auth_token": "cambia-esto-por-un-token-largo",
-  "ingest_base_url": "https://tu-tunel.trycloudflare.com",
+  "auth_token": "change-me-to-a-long-random-token",
+  "ingest_base_url": "https://your-tunnel.trycloudflare.com",
   "servers": [
     {
       "id": "gungame",
-      "name": "Mi servidor GunGame",
+      "name": "My GunGame server",
       "kind": "gungame",
       "game_server": "1.2.3.4:27015",
-      "rcon_password": "tu-clave-rcon",
+      "rcon_password": "your-rcon-password",
       "maps_command": "ggx_maps",
-      "mysql_dsn": "usuario:clave@tcp(host:3306)/base?timeout=8s",
+      "mysql_dsn": "user:password@tcp(host:3306)/gungame?timeout=8s",
       "bans_file": "bans-gungame.json",
       "quick_commands": [
         {
@@ -51,10 +51,10 @@
     },
     {
       "id": "casual",
-      "name": "Mi servidor casual",
+      "name": "My casual server",
       "kind": "generic",
       "game_server": "5.6.7.8:27015",
-      "rcon_password": "otra-clave-rcon",
+      "rcon_password": "another-rcon-password",
       "maps": [
         "de_dust2",
         "de_mirage"

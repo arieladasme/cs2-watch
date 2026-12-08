@@ -143,7 +143,7 @@ func registerStats(mux *http.ServeMux, cfg *Config, reg *Registry) {
 	mux.HandleFunc("GET /api/s/{id}/stats", perServer(cfg, reg, func(w http.ResponseWriter, r *http.Request, srv *Server) {
 		stats := srv.stats
 		if stats.db == nil {
-			writeJSON(w, map[string]any{"ok": false, "error": "sin mysql_dsn en la config"})
+			writeJSON(w, map[string]any{"ok": false, "error": "no mysql_dsn in the config"})
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

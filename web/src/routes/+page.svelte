@@ -222,7 +222,7 @@
 		try {
 			const d = await api('/stats');
 			if (d.ok) stats = d;
-			else statsError = d.error ?? 'sin datos';
+			else statsError = d.error ?? 'no data';
 		} catch (err) {
 			statsError = err.message;
 		}

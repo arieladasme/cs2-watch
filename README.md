@@ -2,7 +2,10 @@
 
 Lightweight, HLSW-style **live watch panel** for Counter-Strike 2 servers. A single self-hosted binary: real-time log stream, RCON console and live player table in your browser.
 
-![status](https://img.shields.io/badge/status-MVP-orange)
+[![CI](https://github.com/arieladasme/cs2-watch/actions/workflows/ci.yml/badge.svg)](https://github.com/arieladasme/cs2-watch/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/arieladasme/cs2-watch)](https://github.com/arieladasme/cs2-watch/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/arieladasme/cs2-watch)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 ## Why
 
@@ -36,7 +39,8 @@ No plugins to install on the game server. No database. One binary.
 
 ## Quick start
 
-1. Build (or grab a release binary):
+1. Download the binary for your OS from the [latest release](https://github.com/arieladasme/cs2-watch/releases/latest)
+   (Windows, Linux amd64/arm64, macOS arm64), or build it yourself — the web UI is embedded, so build it first:
 
    ```sh
    cd web && pnpm install && pnpm build && cd ..
@@ -123,6 +127,9 @@ go run . &                          # backend on :8080
 cd web && pnpm dev                  # SvelteKit dev server, proxies /api + /events to :8080
 ```
 
+Tests: `go test ./...` and `cd web && pnpm test`. CI runs both on every push; pushing a `v*` tag
+builds the release binaries.
+
 Real log samples captured from a live CS2 server (including the `X-Game-*` header contract) live in `testdata/log-samples.txt`.
 
 ## Roadmap
@@ -130,6 +137,11 @@ Real log samples captured from a live CS2 server (including the `X-Game-*` heade
 - Visual kill feed panel
 - Log history + search (SQLite)
 - Optional CS2-SimpleAdmin integration for server-side bans
+
+## Contributing
+
+Issues and pull requests are welcome. Please run both test suites before opening a PR, and keep the
+panel plugin-free: anything that needs a game-server plugin should stay optional.
 
 ## ❤️ Support
 
