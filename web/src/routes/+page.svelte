@@ -198,9 +198,29 @@
 		run(command);
 	}
 
-	function kick(p) {
-		if (confirm(`Kick ${p.name}?`)) run(`kickid ${p.userid}`);
+	// Inline confirmation instead of native dialogs: { kind: 'kick'|'ban'|'cmd', ... }
+	let pending = $state(null);
+	let pendingReason = $state('');
+	const RISKY = /^(bot_kick|mp_restartgame|changelevel|quit)/;
+
+	function ask(next) {
+		pending = next;
+		pendingReason = '';
 	}
+
+	function kick(p) {
+		run(`kickid ${p.userid}`);
+		pending = null;
+	}
+
+	function quick(qc) {
+		if (RISKY.test(qc.command)) ask({ kind: 'cmd', qc });
+		else run(qc.command);
+	}
+
+	$effect(() => {
+		document.documentElement.lang = currentLang();
+	});
 
 	async function api(path, body) {
 		const r = await fetch(`/api/s/${sel}${path}`, {
@@ -232,9 +252,8 @@
 		return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 	}
 
-	async function ban(p) {
-		const reason = prompt(t('banPrompt', p.name));
-		if (reason === null) return;
+	async function ban(p, reason) {
+		pending = null;
 		try {
 			await api('/bans', { steamid: p.steamid, name: p.name, reason });
 			consoleLog.push({ command: `ban ${p.name}`, output: `banned ${p.steamid}` });
@@ -363,13 +382,13 @@
 <div class="app">
 	<header>
 		<span class="brand">cs2-watch</span>
-		<span class="dot" class:on={connected}></span>
+		<span class="dot" class:on={connected} role="img" aria-label={connected ? t('statusOn') : t('statusOff')}></span>
 		{#if connected || game.map}
 			{#if server}<span class="ip">{server.name || server.hostname || server.addr}</span>{/if}
 			<span class="map">{game.map || server?.map || '—'}</span>
 			<span class="phase">{game.game_state || '—'}</span>
 			<span class="score"><b class="ct">CT {game.score_ct || 0}</b> : <b class="t">{game.score_t || 0} T</b></span>
-			<span class="count">{hasRoster ? roster.length : (game.players ?? []).length} {t('players')}</span>
+			<span class="count">{hasRoster ? roster.length : (game.players ?? []).length} {t('players')}{#if hasRoster && roster.some((p) => p.bot)} · {roster.filter((p) => !p.bot).length} {t('humans')} / {roster.filter((p) => p.bot).length} {t('bots')}{/if}</span>
 		{/if}
 		{#if !connected}
 			<form class="tokenform" onsubmit={saveToken}>
@@ -400,7 +419,13 @@
 			</thead>
 			<tbody>
 				{#each servers as s}
-					<tr class:selected={s.id === sel} onclick={() => selectServer(s.id)}>
+					<tr
+						class:selected={s.id === sel}
+						tabindex="0"
+						aria-current={s.id === sel}
+						onclick={() => selectServer(s.id)}
+						onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), selectServer(s.id))}
+					>
 						<td class="name">
 							<span class="dot" class:on={s.online}></span>
 							{s.name || s.hostname || s.id}
@@ -420,9 +445,17 @@
 			</tbody>
 		</table>
 		<div class="actions">
-			{#each meta.quick_commands ?? [] as qc}
-				<button onclick={() => run(qc.command)}>{qc.label_key ? t(qc.label_key) : qc.label}</button>
-			{/each}
+			{#if pending?.kind === 'cmd'}
+				<span class="confirm" role="alert">
+					{t('confirmRun', pending.qc.label_key ? t(pending.qc.label_key) : pending.qc.label)}
+					<button class="danger" onclick={() => (run(pending.qc.command), (pending = null))}>{t('yes')}</button>
+					<button onclick={() => (pending = null)}>{t('no')}</button>
+				</span>
+			{:else}
+				{#each meta.quick_commands ?? [] as qc}
+					<button onclick={() => quick(qc)}>{qc.label_key ? t(qc.label_key) : qc.label}</button>
+				{/each}
+			{/if}
 			<span class="sep"></span>
 			<button onclick={() => openForm(null)}>{t('srvAdd')}</button>
 		</div>
@@ -468,7 +501,7 @@
 		<aside>
 			{#if hasRoster}
 				<table>
-					<thead><tr><th>{t('player')}</th><th>K</th><th>D</th><th>{t('ping')}</th><th></th></tr></thead>
+					<thead><tr><th>{t('player')}</th><th class="num">K</th><th class="num">D</th><th class="num">A</th><th class="num">HS</th><th class="num">{t('ping')}</th><th></th></tr></thead>
 					<tbody>
 						{#each roster as p}
 							<tr>
@@ -480,14 +513,28 @@
 								</td>
 								<td class="num">{p.frags}</td>
 								<td class="num">{p.deaths}</td>
+								<td class="num dim">{p.assists}</td>
+								<td class="num dim">{hsPct(p)}</td>
 								<td class="num">{p.bot ? '—' : p.ping}</td>
 								<td class="acts">
-									<button class="kickbtn" title={t('kick')} onclick={() => kick(p)}>✕</button>
+									<button class="kickbtn" onclick={() => ask({ kind: 'kick', id: p.userid })}>{t('kick')}</button>
 									{#if !p.bot && p.steamid}
-										<button class="banbtn" title={t('ban')} onclick={() => ban(p)}>⛔</button>
+										<button class="banbtn" onclick={() => ask({ kind: 'ban', id: p.userid })}>{t('ban')}</button>
 									{/if}
 								</td>
 							</tr>
+							{#if pending && pending.kind !== 'cmd' && pending.id === p.userid}
+								<tr class="confirmrow">
+									<td colspan="7" role="alert">
+										{t(pending.kind === 'ban' ? 'confirmBan' : 'confirmKick', p.name)}
+										{#if pending.kind === 'ban'}
+											<input class="reason" placeholder={t('banReason')} bind:value={pendingReason} />
+										{/if}
+										<button class="danger" onclick={() => (pending.kind === 'ban' ? ban(p, pendingReason) : kick(p))}>{t('yes')}</button>
+										<button onclick={() => (pending = null)}>{t('no')}</button>
+									</td>
+								</tr>
+							{/if}
 						{/each}
 					</tbody>
 				</table>
@@ -552,7 +599,7 @@
 				{/if}
 			</nav>
 			{#if tab === 'log'}
-				<div class="log" bind:this={logBox}>
+				<div class="log" role="log" aria-live="off" aria-label={t('tabLog')} bind:this={logBox}>
 					{#each lines as line}
 						{@const f = fmtLine(line)}
 						{#if f.kind !== 'assist'}
@@ -562,6 +609,10 @@
 								<span class={f.a.team}>{f.a.name}</span>
 								<span class="weap">{f.self ? '☠' : ''}{f.weapon}{f.hs ? ' ⌖' : ''}</span>
 								{#if f.b}<span class={f.b.team}>{f.b.name}</span>{/if}
+							{:else if f.kind === 'say'}
+								<span class="sign">“</span>
+								<span class={f.a.team}>{f.a.name}</span>{f.teamOnly ? ` (${t('teamChat')})` : ''}<span class="sign">:</span>
+								<span class="msg">{f.text}</span>
 							{:else if f.kind === 'conn'}
 								<span class="sign">{f.sign}</span>
 								<span class={f.a.team}>{f.a.name}</span>
@@ -578,7 +629,7 @@
 					{/each}
 				</div>
 			{:else if tab === 'chat'}
-				<div class="log chatlog" bind:this={chatBox}>
+				<div class="log chatlog" role="log" aria-live="polite" aria-label={t('tabChat')} bind:this={chatBox}>
 					{#each chat as c}
 						<div class="line">
 							{#if c.time}<span class="ts">{c.time}</span>{/if}
@@ -751,15 +802,25 @@
 	table { width: 100%; border-collapse: collapse; }
 	th, td { text-align: left; padding: 0.25rem 0.45rem; border-bottom: 1px solid #1a2128; }
 	th { color: #8a949c; position: sticky; top: 0; background: #101418; }
-	.num { text-align: right; }
+	.num { text-align: right; font-variant-numeric: tabular-nums; }
+	.dim { color: #7d8992; }
 	.name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.kickbtn, .banbtn {
 		background: none;
-		border: none;
-		color: #5a646c;
+		border: 1px solid #2a333b;
+		color: #9aa5ad;
 		cursor: pointer;
-		padding: 0 0.2rem;
+		padding: 0.2rem 0.5rem;
+		min-height: 28px;
+		margin-left: 0.35rem;
 	}
+	.confirmrow td { background: #1a1416; color: #e0b0aa; padding: 0.4rem 0.45rem; }
+	.confirmrow .reason { width: 9rem; margin: 0 0.4rem; }
+	.confirmrow button, .confirm button { margin-left: 0.3rem; min-height: 28px; }
+	.confirm { color: #e0b0aa; }
+	button.danger { background: #5c2a26; border-color: #8a3d36; }
+	button.danger:hover { background: #7a3530; }
+	:global(:focus-visible) { outline: 2px solid #e8a33d; outline-offset: 1px; }
 	.kickbtn:hover { color: #e06c60; }
 	.banbtn:hover { color: #e8a33d; }
 	.acts { white-space: nowrap; }
@@ -879,8 +940,8 @@
 		margin: 0.9rem 0 0.3rem;
 	}
 	.statspane h3:first-child { margin-top: 0.2rem; }
-	.ts { color: #5a646c; margin-right: 0.35rem; }
-	.empty { color: #5a646c; padding: 0.5rem; }
+	.ts { color: #86919a; margin-right: 0.35rem; }
+	.empty { color: #86919a; padding: 0.5rem; }
 	.right { display: flex; flex-direction: column; min-height: 0; }
 	.tabs { display: flex; border-bottom: 1px solid #232b33; }
 	.tabs button {
@@ -897,11 +958,12 @@
 	.line { white-space: pre-wrap; word-break: break-all; line-height: 1.45; }
 	.line.kill { color: #e06c60; }
 	.line .weap { color: #7d8992; margin: 0 0.35rem; }
-	.line .sign { color: #5a646c; margin-right: 0.3rem; }
+	.line .sign { color: #86919a; margin-right: 0.3rem; }
 	.line .note { color: #8b959d; }
 	.line.rcon .note { color: #c678dd; }
 	.line.world .note { color: #d9b05b; }
-	.line.chat { color: #98c379; }
+	.line.say .msg { color: #98c379; }
+	.line.say { background: #12171d; }
 	.line.conn { color: #61afef; }
 	.line.rcon { color: #c678dd; }
 	.chatlog .msg { color: #98c379; }

@@ -90,10 +90,22 @@ const dict = {
 		bots: 'bots',
 		ended: 'ended',
 		banPrompt: 'Ban {0} — reason:',
+		confirmKick: 'Kick {0}?',
+		confirmBan: 'Ban {0}?',
+		confirmRun: 'Run "{0}"?',
+		yes: 'yes',
+		no: 'no',
+		statusOn: 'connected',
+		statusOff: 'disconnected',
 		unbanPrompt: 'Unban {0}?',
 		logEntered: 'joined',
 		logConnected: 'connected',
 		logNoTeam: 'no team',
+		reasonLeft: 'left',
+		reasonKicked: 'kicked',
+		reasonTimeout: 'timed out',
+		reasonBanned: 'banned',
+		teamChat: 'team',
 		logToTeam: 'to {0}',
 		logSuicide: 'suicide'
 	},
@@ -186,10 +198,22 @@ const dict = {
 		bots: 'bots',
 		ended: 'terminó',
 		banPrompt: 'Banear a {0} — razón:',
+		confirmKick: '¿Expulsar a {0}?',
+		confirmBan: '¿Banear a {0}?',
+		confirmRun: '¿Ejecutar "{0}"?',
+		yes: 'sí',
+		no: 'no',
+		statusOn: 'conectado',
+		statusOff: 'desconectado',
 		unbanPrompt: '¿Quitar el ban de {0}?',
 		logEntered: 'entró',
 		logConnected: 'conectó',
 		logNoTeam: 'sin equipo',
+		reasonLeft: 'se fue',
+		reasonKicked: 'expulsado',
+		reasonTimeout: 'sin conexión',
+		reasonBanned: 'baneado',
+		teamChat: 'equipo',
 		logToTeam: 'a {0}',
 		logSuicide: 'suicidio'
 	}
@@ -201,7 +225,7 @@ function initial() {
 	try {
 		const saved = localStorage.getItem('cs2watch_lang');
 		if (saved && dict[saved]) return saved;
-		return navigator.language?.startsWith('es') ? 'es' : 'en';
+		return 'en';
 	} catch {
 		return 'en';
 	}

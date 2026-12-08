@@ -6,6 +6,8 @@ const P = String.raw`"(.*?)<\d+><[^>]*>(?:<([^>]*)>)?"`;
 const POS = String.raw`(?: \[-?\d+ -?\d+ -?\d+\])?`;
 const reLine = /^(\d{2})\/(\d{2})\/(\d{4}) - (\d{2}):(\d{2}):(\d{2})\.\d{3} - (.*)$/;
 const reKill = new RegExp(String.raw`^${P}${POS} killed ${P}${POS} with "([^"]+)"( \(headshot\))?`);
+const reSay = new RegExp(String.raw`^${P} say(_team)? "(.*)"$`);
+const reConSay = /^"Console<0>" say "(.*)"$/;
 const reAssist = new RegExp(`^${P} assisted killing ${P}`);
 const reSuicide = new RegExp(`^${P}${POS} committed suicide with "([^"]+)"`);
 const reConnect = new RegExp(String.raw`^${P} connected, address "([^"]*)"`);
@@ -13,14 +15,24 @@ const reEntered = new RegExp(`^${P} entered the game`);
 const reDisconn = new RegExp(String.raw`^${P} disconnected \(reason "([^"]*)"\)`);
 const reSwitch = new RegExp(`^${P} switched from team <([^>]*)> to <([^>]*)>`);
 const reRcon = /^rcon from "[^"]*": command "(.*)"$/;
+const reTeamScore = /^Team "(CT|TERRORIST)" scored "(\d+)" with "(\d+)" players/;
 const reWorld = /^World triggered "([^"]+)"(?: on "([^"]+)")?/;
 
 function team(tag) {
 	return tag === 'TERRORIST' ? 't' : tag === 'CT' ? 'ct' : '';
 }
 
+// Known reasons map to i18n keys; anything else falls back to the raw text.
+const REASONS = {
+	disconnect_by_user: 'reasonLeft',
+	kicked: 'reasonKicked',
+	timeout: 'reasonTimeout',
+	kicked_banned: 'reasonBanned'
+};
+
 function shortReason(r) {
-	return r.replace(/^NETWORK_DISCONNECT_/, '').toLowerCase();
+	const raw = r.replace(/^NETWORK_DISCONNECT_/, '').toLowerCase();
+	return REASONS[raw] ? { k: REASONS[raw] } : { v: raw };
 }
 
 export function fmtLine(line) {
@@ -31,6 +43,10 @@ export function fmtLine(line) {
 	const t = new Date(Date.UTC(+y, +mo - 1, +d, +H, +M, +S)).toLocaleTimeString('es-CL', { hour12: false });
 
 	let x;
+	// Chat first: what a player types must never reach the patterns below.
+	if ((x = reSay.exec(rest)))
+		return { kind: 'say', t, a: { name: x[1], team: team(x[2]) }, teamOnly: !!x[3], text: x[4] };
+	if ((x = reConSay.exec(rest))) return { kind: 'say', t, a: { name: 'Console', team: '' }, text: x[1] };
 	if ((x = reKill.exec(rest)))
 		return {
 			kind: 'kill',
@@ -66,7 +82,7 @@ export function fmtLine(line) {
 			t,
 			sign: '−',
 			a: { name: x[1], team: team(x[2]) },
-			note: { v: shortReason(x[3]) }
+			note: shortReason(x[3])
 		};
 	if ((x = reSwitch.exec(rest)))
 		return {
@@ -77,6 +93,8 @@ export function fmtLine(line) {
 			note: x[4] === 'Unassigned' ? { k: 'logNoTeam' } : { k: 'logToTeam', v: x[4] === 'CT' ? 'CT' : 'T' }
 		};
 	if ((x = reRcon.exec(rest))) return { kind: 'rcon', t, text: x[1] };
+	if ((x = reTeamScore.exec(rest)))
+		return { kind: 'world', t, text: `${x[1] === 'CT' ? 'CT' : 'T'} ${x[2]}` };
 	if ((x = reWorld.exec(rest)))
 		return { kind: 'world', t, text: x[2] ? `${x[1]} · ${x[2]}` : x[1] };
 	return { kind: '', t, text: rest };

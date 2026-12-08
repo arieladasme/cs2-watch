@@ -18,7 +18,7 @@ test('kill line keeps both teams, the weapon and the headshot', () => {
 test('disconnect keeps a short reason', () => {
 	const f = fmtLine(at(`"McCoy<1><BOT><TERRORIST>" disconnected (reason "NETWORK_DISCONNECT_KICKED")`));
 	assert.equal(f.kind, 'conn');
-	assert.deepEqual(f.note, { v: 'kicked' });
+	assert.deepEqual(f.note, { k: 'reasonKicked' });
 });
 
 test('team switch reports the destination team, not the origin', () => {
@@ -44,4 +44,15 @@ test('connect lines tell a bot from a person with an IP', () => {
 	assert.deepEqual(bot.note, { k: 'bot' });
 	const human = fmtLine(at(`"Ariel<12><[U:1:123]><>" connected, address "186.104.88.80:27005"`));
 	assert.deepEqual(human.note, { k: 'logConnected', v: '186.104.88.80' });
+});
+
+test('chat becomes a say line and cannot be spoofed into a kill', () => {
+	const f = fmtLine(at(`"Ana<3><[U:1:7]><CT>" say_team "x" killed "y"`));
+	assert.equal(f.kind, 'say');
+	assert.deepEqual([f.a.name, f.a.team, f.teamOnly, f.text], ['Ana', 'ct', true, 'x" killed "y']);
+});
+
+test('console say keeps the text', () => {
+	const f = fmtLine(at(`"Console<0>" say "hola"`));
+	assert.deepEqual([f.kind, f.a.name, f.text], ['say', 'Console', 'hola']);
 });
