@@ -23,19 +23,33 @@ No plugins to install on the game server. No database. One binary.
 
 ## Features
 
-- 📜 **Live log stream** — kills, chat, connects, colored, <1s latency, via SSE
-- 🏆 **Live scoreboard** — real names, teams, K/D/A/HS% parsed from log lines, ping from `status` (no plugin needed)
-- 🔨 **Admin actions** — kick and ban per player, unban, offline bans by SteamID. CS2 dropped native `banid`, so the panel enforces its own persistent ban list (SteamID or IP match, auto-kick on connect)
-- 💬 **Chat tab** — player chat separated from the raw log, plus *say* to talk to the server
-- ⚡ **Quick commands** — configurable action bar (end warmup, restart, kick bots, …) and one-click `changelevel`
-- ⌨️ **RCON console** — free-form command input with output history
-- 🖥️ **Multiple servers** — one panel for all of them: a list on top with hostname, map, players and
-  ping (A2S), add/edit/remove from the UI, and a `kind` per server so a GunGame one gets its stats tab and
-  map list while a plain server only shows what every CS2 server has
-- 🌍 **English and Spanish**, switched from the header
-- 📊 **Server header** — map, game phase, CT/T scores (straight from log POST headers)
-- 🔁 **Self-registering** — configures `logaddress_add_http` on the game server itself via RCON, and re-registers automatically after a server restart
-- 🔒 **Token auth**, binds to localhost by default, RCON password never leaves the panel host
+**Watch**
+
+- **Live log** over SSE with under a second of latency. Kills, chat, joins, leaves and team changes are
+  rendered as readable lines (colored by team, headshots marked), not raw server output. Filter it by text,
+  or untick autoscroll to pause.
+- **Scoreboard** with real names, teams, K/D/A, HS% and ping, parsed from the log and `status`. No plugin needed.
+- **Server header** with map, game phase and CT/T score, taken straight from the log POST headers.
+- **Chat tab** that separates player chat from the log, with *say* to talk to the server.
+
+**Act**
+
+- **RCON console** with the output of every command, and Up/Down to recall the ones you sent.
+- **Quick commands** in a configurable bar (end warmup, restart, kick bots, ...) and one-click `changelevel`.
+  Risky ones (`bot_kick`, `mp_restartgame`, `changelevel`, `quit`) ask for confirmation first.
+- **Kick and ban** per player with an inline confirmation, plus unban and offline bans by SteamID. CS2 dropped
+  native `banid`, so the panel keeps its own persistent ban list (SteamID or IP match, auto-kick on connect).
+
+**Run**
+
+- **Multiple servers** in one panel: a list with hostname, map, players and ping (A2S), add, edit and remove
+  from the UI. Each server has a `kind`, so a GunGame one gets its stats tab and map list while a plain
+  server shows only what every CS2 server has.
+- **Self-registering**: it configures `logaddress_add_http` on the game server over RCON and re-registers
+  after a restart.
+- **Token auth**, binds to localhost by default, and the RCON password never leaves the panel host.
+- **English and Spanish**, switched from the header. Keyboard navigable, with visible focus and a layout
+  that stacks on narrow windows.
 
 ## Quick start
 
@@ -84,7 +98,7 @@ No plugins to install on the game server. No database. One binary.
 
 ### Remote game server (panel behind NAT)
 
-Each game server must reach `/ingest/<id>`. With [`cloudflared.exe`](https://github.com/cloudflare/cloudflared/releases) next to the binary, double-click `start.cmd`: it opens a quick tunnel, writes the new `ingest_base_url` into `config.json`, removes the previous run's log address from every server and opens the panel. Close with Ctrl+C.
+Each game server must reach `/ingest/<id>`. With [`cloudflared.exe`](https://github.com/cloudflare/cloudflared/releases) next to the binary, double-click `start.cmd`: it opens a quick tunnel, writes the new `ingest_base_url` into `config.json`, removes the previous run's log address from every server and opens the panel in its own window (app mode of Edge, Chrome or Brave: no tabs or address bar). Close with Ctrl+C.
 
 ## Config reference
 
@@ -135,7 +149,7 @@ Real log samples captured from a live CS2 server (including the `X-Game-*` heade
 ## Roadmap
 
 - Visual kill feed panel
-- Log history + search (SQLite)
+- Persistent log history and search across sessions (SQLite)
 - Optional CS2-SimpleAdmin integration for server-side bans
 
 ## Contributing
@@ -143,12 +157,12 @@ Real log samples captured from a live CS2 server (including the `X-Game-*` heade
 Issues and pull requests are welcome. Please run both test suites before opening a PR, and keep the
 panel plugin-free: anything that needs a game-server plugin should stay optional.
 
-## ❤️ Support
+## Support
 
 If cs2-watch makes running your server easier, you can support its development:
 
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-☕_buy_me_a_coffee-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/arieladasme)
-[![GitHub Sponsors](https://img.shields.io/badge/GitHub_Sponsors-❤-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/arieladasme)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-🍺_buy_me_a_beer-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/waha_)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub_Sponsors-sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/arieladasme)
 
 ## License
 

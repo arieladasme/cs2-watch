@@ -50,7 +50,15 @@ try {
         } catch { Write-Warning "Could not remove old log address: $_" }
     }
 
-    Start-Process 'http://127.0.0.1:8080'
+    # App mode (own window, no tabs or address bar) in the first Chromium browser found; else the default browser.
+    $opened = $false
+    foreach ($b in 'msedge', 'chrome', 'brave') {
+        try {
+            Start-Process $b -ArgumentList '--app=http://127.0.0.1:8080', '--window-size=1400,900' -ErrorAction Stop
+            $opened = $true; break
+        } catch {}
+    }
+    if (-not $opened) { Start-Process 'http://127.0.0.1:8080' }
     Wait-Process -Id $panel.Id
 } finally {
     Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue
