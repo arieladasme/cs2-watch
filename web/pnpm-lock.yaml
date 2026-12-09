@@ -10,16 +10,16 @@ importers:
     devDependencies:
       '@sveltejs/adapter-auto':
         specifier: ^7.0.1
-        version: 7.0.1(@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.5))
+        version: 7.0.1(@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.6))
       '@sveltejs/adapter-static':
         specifier: ^3.0.10
-        version: 3.0.10(@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.5))
+        version: 3.0.10(@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.6))
       '@sveltejs/kit':
         specifier: ^2.63.0
-        version: 2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.5)
+        version: 2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.6)
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.1.2
-        version: 7.2.0(svelte@5.56.6)(vite@8.1.5)
+        version: 7.2.0(svelte@5.56.6)(vite@8.1.6)
       svelte:
         specifier: ^5.56.1
         version: 5.56.6
@@ -30,8 +30,8 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
       vite:
-        specifier: ^8.0.16
-        version: 8.1.5
+        specifier: ^8.1.6
+        version: 8.1.6
 
 packages:
 
@@ -455,8 +455,8 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
-  vite@8.1.5:
-    resolution: {integrity: sha512-7ULLwsCdYx/nRyrpiEwvqb5TFHrMVZyBt+rg/OAXT7rgj/z+DtTDyKFeLAdDkubDVDKD8jOsndmy7m55XcfUsw==}
+  vite@8.1.6:
+    resolution: {integrity: sha512-aRAHIxx5SW5zc1sMqFwJU/t5qaFfXb5Hj0J7W0VXihu/X99+346tz6080tO1T1xVIJORX/b3zVTXGFqUXh35uw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -614,19 +614,19 @@ snapshots:
     dependencies:
       acorn: 8.17.0
 
-  '@sveltejs/adapter-auto@7.0.1(@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.5))':
+  '@sveltejs/adapter-auto@7.0.1(@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.6))':
     dependencies:
-      '@sveltejs/kit': 2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.5)
+      '@sveltejs/kit': 2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.6)
 
-  '@sveltejs/adapter-static@3.0.10(@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.5))':
+  '@sveltejs/adapter-static@3.0.10(@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.6))':
     dependencies:
-      '@sveltejs/kit': 2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.5)
+      '@sveltejs/kit': 2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.6)
 
-  '@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.5)':
+  '@sveltejs/kit@2.69.3(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6))(svelte@5.56.6)(typescript@6.0.3)(vite@8.1.6)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@sveltejs/acorn-typescript': 1.0.11(acorn@8.17.0)
-      '@sveltejs/vite-plugin-svelte': 7.2.0(svelte@5.56.6)(vite@8.1.5)
+      '@sveltejs/vite-plugin-svelte': 7.2.0(svelte@5.56.6)(vite@8.1.6)
       '@types/cookie': 0.6.0
       acorn: 8.17.0
       cookie: 0.6.0
@@ -638,20 +638,20 @@ snapshots:
       set-cookie-parser: 3.1.2
       sirv: 3.0.2
       svelte: 5.56.6
-      vite: 8.1.5
+      vite: 8.1.6
     optionalDependencies:
       typescript: 6.0.3
 
   '@sveltejs/load-config@0.2.0': {}
 
-  '@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.5)':
+  '@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.6)(vite@8.1.6)':
     dependencies:
       deepmerge: 4.3.1
       magic-string: 0.30.21
       obug: 2.1.4
       svelte: 5.56.6
-      vite: 8.1.5
-      vitefu: 1.1.3(vite@8.1.5)
+      vite: 8.1.6
+      vitefu: 1.1.3(vite@8.1.6)
 
   '@tybys/wasm-util@0.10.3':
     dependencies:
@@ -859,7 +859,7 @@ snapshots:
 
   typescript@6.0.3: {}
 
-  vite@8.1.5:
+  vite@8.1.6:
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.5
@@ -869,8 +869,8 @@ snapshots:
     optionalDependencies:
       fsevents: 2.3.3
 
-  vitefu@1.1.3(vite@8.1.5):
+  vitefu@1.1.3(vite@8.1.6):
     optionalDependencies:
-      vite: 8.1.5
+      vite: 8.1.6
 
   zimmerframe@1.1.4: {}
