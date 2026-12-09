@@ -57,6 +57,8 @@ No plugins to install on the game server. No database. One binary.
    (Windows, Linux amd64/arm64, macOS arm64).
 2. Run it (double-click on Windows). On the first run it creates `config.json` with a random access token and
    opens the panel in your browser, already signed in.
+   The binary is not code-signed, so Windows SmartScreen may say "Windows protected your PC": choose
+   **More info**, then **Run anyway**.
 3. In the panel, fill in the **Add server** form and press Save:
    - **address**: the IP of the machine running CS2 and its port, usually `27015`. Use the machine's LAN IP,
      not `127.0.0.1`: CS2 does not listen for RCON there.
