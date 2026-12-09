@@ -54,47 +54,26 @@ No plugins to install on the game server. No database. One binary.
 ## Quick start
 
 1. Download the binary for your OS from the [latest release](https://github.com/arieladasme/cs2-watch/releases/latest)
-   (Windows, Linux amd64/arm64, macOS arm64), or build it yourself — the web UI is embedded, so build it first:
+   (Windows, Linux amd64/arm64, macOS arm64).
+2. Run it (double-click on Windows). On the first run it creates `config.json` with a random access token and
+   opens the panel in your browser, already signed in.
+3. In the panel, fill in the **Add server** form and press Save:
+   - **address**: the IP of the machine running CS2 and its port, usually `27015`. Use the machine's LAN IP,
+     not `127.0.0.1`: CS2 does not listen for RCON there.
+   - **rcon password**: the `rcon_password` of the game server.
 
-   ```sh
-   cd web && pnpm install && pnpm build && cd ..
-   go build -o cs2-watch.exe .
-   ```
+   The panel tests the RCON login before saving, so a wrong address or password is reported right there.
 
-2. Create `config.json` (see `config.example.json`):
+That is all for a game server on the same network. If it lives somewhere the panel cannot be reached from, see
+[Remote game server](#remote-game-server-panel-behind-nat). The address the game server posts its logs to can be
+changed later from **Settings** in the action bar.
 
-   ```json
-   {
-     "listen": "127.0.0.1:8080",
-     "auth_token": "a-long-random-string",
-     "ingest_base_url": "http://127.0.0.1:8080",
-     "servers": [
-       {
-         "id": "gungame",
-         "name": "My GunGame server",
-         "kind": "gungame",
-         "game_server": "192.168.1.50:27015",
-         "rcon_password": "yourpassword",
-         "maps_command": "ggx_maps"
-       }
-     ]
-   }
-   ```
+Building from source: the web UI is embedded, so build it first.
 
-   > `game_server` must be the machine's LAN IP — CS2 binds RCON on it, **not** on 127.0.0.1.
-   > `ingest_base_url` is this panel *as reachable from the game server*; each server posts to
-   > `<base>/ingest/<id>`.
-   > A single-server config from an older version still works: it is migrated to a server called
-   > `default` on startup.
-
-   You can also add servers from the panel itself — **Add server** in the action bar.
-
-3. Run and open:
-
-   ```sh
-   ./cs2-watch.exe          # or: cs2-watch.exe -config path/to/config.json
-   # → http://127.0.0.1:8080  (paste your auth_token once)
-   ```
+```sh
+cd web && pnpm install && pnpm build && cd ..
+go build -o cs2-watch.exe .
+```
 
 ### Remote game server (panel behind NAT)
 
@@ -102,14 +81,39 @@ Each game server must reach `/ingest/<id>`. With [`cloudflared.exe`](https://git
 
 ## Config reference
 
+Everything below can also be set from the panel. `config.json` is only worth editing by hand to script a setup
+or to bind the panel to another address.
+
+```json
+{
+  "listen": "127.0.0.1:8080",
+  "auth_token": "a-long-random-string",
+  "ingest_base_url": "http://127.0.0.1:8080",
+  "servers": [
+    {
+      "id": "gungame",
+      "name": "My GunGame server",
+      "kind": "gungame",
+      "game_server": "192.168.1.50:27015",
+      "rcon_password": "yourpassword",
+      "maps_command": "ggx_maps"
+    }
+  ]
+}
+```
+
+`ingest_base_url` is this panel *as reachable from the game server*; each server posts to
+`<base>/ingest/<id>`. A single-server config from an older version still works: it is migrated to a server called
+`default` on startup. Run with `-config path/to/config.json` to use another file.
+
 Top level:
 
 | Key | Meaning | Default |
 |---|---|---|
-| `auth_token` | Static token for the panel UI/API | — required |
-| `servers` | The servers to administer (see below) | — required |
+| `auth_token` | Static token for the panel UI/API | generated on first run |
+| `servers` | The servers to administer (see below); add them from the panel | empty |
 | `listen` | Panel bind address | `127.0.0.1:8080` |
-| `ingest_base_url` | This panel's public base URL; logs go to `<base>/ingest/<id>` | — |
+| `ingest_base_url` | This panel's public base URL; logs go to `<base>/ingest/<id>` | `http://127.0.0.1:8080` |
 
 Per server:
 
@@ -130,6 +134,8 @@ Per server:
 
 - The panel binds to `127.0.0.1` by default; opt into LAN with `"listen": "0.0.0.0:8080"`.
 - Every UI/API request needs the `auth_token` (Bearer header, or `?token=` for the SSE stream).
+- On the first run the sign-in link carries the token after a `#`, which the browser keeps to itself: it is never
+  sent to the server or written to its logs.
 - `/ingest/<id>` accepts POSTs only from that server's IP (or loopback).
 - The server list never returns RCON passwords or database DSNs, only whether they are set.
 - RCON is never exposed — the browser only ever talks to this panel.

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -118,9 +120,6 @@ func LoadConfig(path string) (*Config, error) {
 	if cfg.AuthToken == "" {
 		return nil, fmt.Errorf("%s: auth_token is required", path)
 	}
-	if len(cfg.Servers) == 0 {
-		return nil, fmt.Errorf("%s: no servers configured", path)
-	}
 	seen := map[string]bool{}
 	for i := range cfg.Servers {
 		s := &cfg.Servers[i]
@@ -140,6 +139,28 @@ func LoadConfig(path string) (*Config, error) {
 		cfg.Listen = "127.0.0.1:8080"
 	}
 	return &cfg, nil
+}
+
+// EnsureConfig writes a starter config when path does not exist: a random token and no
+// servers, which are added from the panel. It never touches an existing file.
+func EnsureConfig(path string) (created bool, token string, err error) {
+	if _, statErr := os.Stat(path); statErr == nil {
+		return false, "", nil
+	} else if !os.IsNotExist(statErr) {
+		return false, "", statErr
+	}
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return false, "", err
+	}
+	token = hex.EncodeToString(raw)
+	cfg := &Config{
+		Listen:        "127.0.0.1:8080",
+		AuthToken:     token,
+		IngestBaseURL: "http://127.0.0.1:8080",
+		Servers:       []ServerConfig{},
+	}
+	return true, token, cfg.Save(path)
 }
 
 // Save rewrites the config in the new shape. Temp file + rename so a failure

@@ -159,6 +159,26 @@ func (r *Registry) Upsert(sc ServerConfig) error {
 	return r.persist()
 }
 
+// IngestBase returns the public base URL the game servers post their logs to.
+func (r *Registry) IngestBase() string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.cfg.IngestBaseURL
+}
+
+// SetIngestBase stores the new base URL and restarts every server so each one
+// registers its log address again with it.
+func (r *Registry) SetIngestBase(base string) error {
+	r.mu.Lock()
+	r.cfg.IngestBaseURL = base
+	r.mu.Unlock()
+	for _, s := range r.List() {
+		s.stop()
+		r.start(s.cfg)
+	}
+	return r.persist()
+}
+
 // Remove stops a server and drops it from the config.
 func (r *Registry) Remove(id string) error {
 	s, ok := r.Get(id)

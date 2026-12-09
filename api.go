@@ -148,6 +148,30 @@ func registerAPI(mux *http.ServeMux, cfg *Config, reg *Registry) {
 		writeJSON(w, map[string]any{"ok": true})
 	}))
 
+	mux.HandleFunc("GET /api/settings", authed(cfg, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"ingest_base_url": reg.IngestBase()})
+	}))
+
+	mux.HandleFunc("POST /api/settings", authed(cfg, func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			IngestBaseURL string `json:"ingest_base_url"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		base := strings.TrimSuffix(strings.TrimSpace(req.IngestBaseURL), "/")
+		if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+			writeJSON(w, map[string]any{"ok": false, "error": "must start with http:// or https://"})
+			return
+		}
+		if err := reg.SetIngestBase(base); err != nil {
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	}))
+
 	mux.HandleFunc("DELETE /api/servers/{id}", authed(cfg, func(w http.ResponseWriter, r *http.Request) {
 		if err := reg.Remove(r.PathValue("id")); err != nil {
 			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})

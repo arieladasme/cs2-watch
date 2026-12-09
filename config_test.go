@@ -82,7 +82,6 @@ func TestLoadConfigMultipleServers(t *testing.T) {
 func TestLoadConfigRejectsBadInput(t *testing.T) {
 	cases := map[string]string{
 		"no auth token": `{"servers":[{"id":"a","game_server":"h:1","rcon_password":"p"}]}`,
-		"no servers":    `{"auth_token":"t","servers":[]}`,
 		"bad id":        `{"auth_token":"t","servers":[{"id":"Bad Id","game_server":"h:1","rcon_password":"p"}]}`,
 		"duplicated id": `{"auth_token":"t","servers":[{"id":"a","game_server":"h:1","rcon_password":"p"},{"id":"a","game_server":"h:2","rcon_password":"p"}]}`,
 		"no rcon":       `{"auth_token":"t","servers":[{"id":"a","game_server":"h:1"}]}`,
@@ -119,5 +118,24 @@ func TestConfigSaveRoundTrip(t *testing.T) {
 	}
 	if _, found := raw["game_server"]; found {
 		t.Error("saved config still carries the legacy game_server key")
+	}
+}
+
+func TestEnsureConfigCreatesOnceAndLoads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	created, token, err := EnsureConfig(path)
+	if err != nil || !created || len(token) != 32 {
+		t.Fatalf("first run: created=%v token=%q err=%v", created, token, err)
+	}
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("starter config must load without servers: %v", err)
+	}
+	if cfg.AuthToken != token || len(cfg.Servers) != 0 || cfg.Listen != "127.0.0.1:8080" {
+		t.Errorf("unexpected starter config: %+v", cfg)
+	}
+	created, again, err := EnsureConfig(path)
+	if err != nil || created || again != "" {
+		t.Errorf("existing config must be left alone: created=%v token=%q err=%v", created, again, err)
 	}
 }

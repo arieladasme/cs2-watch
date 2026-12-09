@@ -24,6 +24,9 @@
 	let sel = $state('');
 	let form = $state(null); // server being added or edited, null = form closed
 	let formError = $state('');
+	let serversLoaded = $state(false);
+	let welcomed = false;
+	let settings = $state(null); // { ingest_base_url, error, saved } while the settings form is open
 	let gotMeta = $state(false);
 	let gotStream = $state(false);
 
@@ -125,11 +128,42 @@
 			const r = await fetch('/api/servers', { headers: { Authorization: `Bearer ${token}` } });
 			if (!r.ok) return;
 			servers = await r.json();
+			serversLoaded = true;
+			if (!servers.length && !welcomed) {
+				welcomed = true; // first run: land on the form instead of an empty table
+				openForm(null);
+			}
 			if (!servers.some((s) => s.id === sel)) {
 				const saved = localStorage.getItem('cs2watch_server');
 				selectServer(servers.some((s) => s.id === saved) ? saved : (servers[0]?.id ?? ''));
 			}
 		} catch {}
+	}
+
+	async function openSettings() {
+		settings = { ingest_base_url: '', error: '', saved: false };
+		try {
+			const r = await fetch('/api/settings', { headers: { Authorization: `Bearer ${token}` } });
+			if (r.ok) settings.ingest_base_url = (await r.json()).ingest_base_url ?? '';
+		} catch {}
+	}
+
+	async function saveSettings(e) {
+		e.preventDefault();
+		settings.error = '';
+		settings.saved = false;
+		try {
+			const r = await fetch('/api/settings', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+				body: JSON.stringify({ ingest_base_url: settings.ingest_base_url })
+			});
+			const j = await r.json();
+			if (j.ok) settings.saved = true;
+			else settings.error = j.error ?? String(r.status);
+		} catch (err) {
+			settings.error = err.message;
+		}
 	}
 
 	function openForm(s) {
@@ -383,6 +417,14 @@
 	});
 
 	onMount(() => {
+		// First run: the server prints a link with the token after "#", which never leaves the browser.
+		const hashed = /^#token=(.+)$/.exec(location.hash);
+		if (hashed) {
+			try {
+				localStorage.setItem('cs2watch_token', decodeURIComponent(hashed[1]));
+			} catch {}
+			history.replaceState(null, '', location.pathname + location.search);
+		}
 		token = localStorage.getItem('cs2watch_token') ?? '';
 		if (token) loadServers(); // picks a server, which connects the stream
 		const listTimer = setInterval(loadServers, 5000); // ping, players and map of every server
@@ -476,17 +518,20 @@
 			{/if}
 			<span class="sep"></span>
 			<button onclick={() => openForm(null)}>{t('srvAdd')}</button>
+			<button onclick={openSettings}>{t('settings')}</button>
 		</div>
 	{/if}
 
 	{#if form}
 		<form class="srvform" onsubmit={saveServer} transition:slide={dur(160)}>
-			<label>{t('srvId')}<input bind:value={form.id} readonly={form.editing} placeholder="mi-server" /></label>
+			{#if !servers.length && serversLoaded}<p class="welcome">{t('welcome')}</p>{/if}
+			<label>{t('srvId')}<input bind:value={form.id} readonly={form.editing} placeholder="mi-server" /><small>{t('hintId')}</small></label>
 			<label>{t('srvName')}<input bind:value={form.name} placeholder="Mi servidor" /></label>
-			<label>{t('srvAddr')}<input bind:value={form.game_server} placeholder="1.2.3.4:27015" /></label>
+			<label>{t('srvAddr')}<input bind:value={form.game_server} placeholder="192.168.1.50:27015" /><small>{t('hintAddr')}</small></label>
 			<label>
 				{t('srvRcon')}
 				<input type="password" bind:value={form.rcon_password} placeholder={form.editing ? t('srvKeep') : ''} />
+				<small>{t('hintRcon')}</small>
 			</label>
 			<label>
 				{t('srvKind')}
@@ -494,6 +539,7 @@
 					<option value="generic">{t('srvGeneric')}</option>
 					<option value="gungame">gungame</option>
 				</select>
+				<small>{t('hintKind')}</small>
 			</label>
 			<label>{t('srvMapsCommand')}<input bind:value={form.maps_command} placeholder="ggx_maps" /></label>
 			<label>
@@ -507,6 +553,22 @@
 					<button type="button" class="danger" onclick={() => deleteServer(form)}>{t('srvDelete')}</button>
 				{/if}
 				{#if formError}<span class="srverror">{formError}</span>{/if}
+			</div>
+		</form>
+	{/if}
+
+	{#if settings}
+		<form class="srvform" onsubmit={saveSettings} transition:slide={dur(160)}>
+			<label class="wide">
+				{t('ingestUrl')}
+				<input bind:value={settings.ingest_base_url} placeholder="http://127.0.0.1:8080" />
+				<small>{t('ingestHint')}</small>
+			</label>
+			<div class="srvformacts">
+				<button>{t('srvSave')}</button>
+				<button type="button" onclick={() => (settings = null)}>{t('srvCancel')}</button>
+				{#if settings.error}<span class="srverror">{settings.error}</span>{/if}
+				{#if settings.saved}<span class="srvok">{t('srvSaved')}</span>{/if}
 			</div>
 		</form>
 	{/if}
@@ -901,6 +963,10 @@
 	}
 	.srvform label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 11px; color: #8a949c; }
 	.srvform input, .srvform select { min-width: 170px; }
+	.welcome { flex-basis: 100%; margin: 0 0 0.2rem; color: #e8e8e8; font-size: 13px; }
+	.srvform small { color: #7d8992; font-size: 11px; max-width: 22rem; }
+	.srvform .wide input { min-width: 22rem; }
+	.srvok { color: #98c379; font-size: 12px; align-self: center; }
 	.srvformacts { display: flex; align-items: flex-end; gap: 0.5rem; }
 	.srvformacts .danger { color: #e06c60; border-color: #5a2f2c; }
 	.srverror { color: #e06c60; font-size: 12px; align-self: center; }

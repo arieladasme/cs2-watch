@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os/exec"
+	"runtime"
 	"time"
 )
 
@@ -15,6 +17,10 @@ func main() {
 	cfgPath := flag.String("config", "config.json", "path to config file")
 	flag.Parse()
 
+	created, token, err := EnsureConfig(*cfgPath)
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
 	cfg, err := LoadConfig(*cfgPath)
 	if err != nil {
 		log.Fatalf("config: %v", err)
@@ -34,6 +40,12 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("cs2-watch listening on http://%s (%d server(s): %v)", cfg.Listen, len(reg.IDs()), reg.IDs())
+	if created {
+		// First run: the token travels in the URL fragment, which the browser never sends anywhere.
+		url := fmt.Sprintf("http://%s/#token=%s", cfg.Listen, token)
+		log.Printf("first run: created %s. Open %s to finish the setup", *cfgPath, url)
+		openBrowser(url)
+	}
 	log.Fatal(srv.ListenAndServe())
 }
 
@@ -68,4 +80,18 @@ func logAddressLoop(ctx context.Context, s *Server, ingestURL string) {
 			}
 		}
 	}
+}
+
+// openBrowser is best effort: the URL is already printed if this fails.
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	_ = cmd.Start()
 }
