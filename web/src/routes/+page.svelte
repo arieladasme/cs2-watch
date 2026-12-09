@@ -1,8 +1,8 @@
 <script>
 	import { onMount } from 'svelte';
 		import { slide, fade } from 'svelte/transition';
-	import { fmtLine } from '$lib/logline.js';
-	import { t, setLang, currentLang } from '$lib/i18n.svelte.js';
+	import { fmtLine } from '#lib/logline.js';
+	import { t, setLang, currentLang } from '#lib/i18n.svelte.js';
 
 	let token = $state('');
 	let tokenInput = $state('');
