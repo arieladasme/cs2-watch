@@ -3,6 +3,8 @@
 Lightweight, HLSW-style **live watch panel** for Counter-Strike 2 servers. A single self-hosted binary: real-time log stream, RCON console and live player table in your browser.
 
 [![CI](https://github.com/arieladasme/cs2-watch/actions/workflows/ci.yml/badge.svg)](https://github.com/arieladasme/cs2-watch/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/arieladasme/cs2-watch/actions/workflows/codeql.yml/badge.svg)](https://github.com/arieladasme/cs2-watch/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/arieladasme/cs2-watch/badge)](https://scorecard.dev/viewer/?uri=github.com/arieladasme/cs2-watch)
 [![Release](https://img.shields.io/github/v/release/arieladasme/cs2-watch)](https://github.com/arieladasme/cs2-watch/releases/latest)
 [![Go](https://img.shields.io/github/go-mod/go-version/arieladasme/cs2-watch)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -59,6 +61,7 @@ No plugins to install on the game server. No database. One binary.
    opens the panel in your browser, already signed in.
    The binary is not code-signed, so Windows SmartScreen may say "Windows protected your PC": choose
    **More info**, then **Run anyway**.
+   To confirm the download is genuine first, see [Verifying a download](SECURITY.md#verifying-a-download).
 3. In the panel, fill in the **Add server** form and press Save:
    - **address**: the IP of the machine running CS2 and its port, usually `27015`. Use the machine's LAN IP,
      not `127.0.0.1`: CS2 does not listen for RCON there.
@@ -164,6 +167,12 @@ Real log samples captured from a live CS2 server (including the `X-Game-*` heade
 
 Issues and pull requests are welcome. Please run both test suites before opening a PR, and keep the
 panel plugin-free: anything that needs a game-server plugin should stay optional.
+
+## Security
+
+Release binaries are built only by GitHub Actions and ship with a signed build provenance attestation and
+SHA-256 checksums. Dependencies are scanned with `govulncheck`, `pnpm audit`, CodeQL and Dependabot. To report a
+vulnerability or verify a download, see [SECURITY.md](SECURITY.md).
 
 ## Support
 
