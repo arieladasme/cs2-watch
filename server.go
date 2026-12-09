@@ -151,8 +151,14 @@ func (r *Registry) Upsert(sc ServerConfig) error {
 	if !ValidID(sc.ID) {
 		return fmt.Errorf("invalid id %q", sc.ID)
 	}
+	// The bans file path never comes from the API: a client-chosen path could write anywhere.
+	sc.BansFile = ""
+	old, exists := r.Get(sc.ID)
+	if exists {
+		sc.BansFile = old.cfg.BansFile
+	}
 	sc.fill()
-	if old, ok := r.Get(sc.ID); ok {
+	if exists {
 		old.stop()
 	}
 	r.start(sc)

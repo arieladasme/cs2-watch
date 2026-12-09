@@ -83,6 +83,25 @@ func TestAuthIsRequired(t *testing.T) {
 	}
 }
 
+// An authenticated client must not choose where the ban list is written.
+func TestUpsertIgnoresClientBansFile(t *testing.T) {
+	reg := fakeRegistry(t, ServerConfig{ID: "a", GameServer: "127.0.0.1:1", RconPassword: "p", BansFile: "keep.json"})
+	t.Cleanup(func() {
+		for _, s := range reg.List() {
+			s.stop()
+		}
+	})
+	for id, want := range map[string]string{"a": "keep.json", "b": "bans-b.json"} {
+		sc := ServerConfig{ID: id, GameServer: "127.0.0.1:1", RconPassword: "p", BansFile: "../../evil.json"}
+		if err := reg.Upsert(sc); err != nil {
+			t.Fatal(err)
+		}
+		if s, _ := reg.Get(id); s.cfg.BansFile != want {
+			t.Errorf("%s: bans_file = %q, want %q", id, s.cfg.BansFile, want)
+		}
+	}
+}
+
 // Removing a server has to stop its loops, or they keep polling an address the
 // user already deleted.
 func TestRemoveStopsTheServer(t *testing.T) {
