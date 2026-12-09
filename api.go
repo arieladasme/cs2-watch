@@ -138,7 +138,7 @@ func registerAPI(mux *http.ServeMux, cfg *Config, reg *Registry) {
 		// is worth rejecting now rather than looking broken in the list later.
 		probe := NewRconClient(req.GameServer, req.RconPassword)
 		if _, err := probe.Exec("echo cs2-watch"); err != nil {
-			writeJSON(w, map[string]any{"ok": false, "error": "rcon: " + err.Error()})
+			writeJSON(w, map[string]any{"ok": false, "error": rconHint(err, req.GameServer)})
 			return
 		}
 		if err := reg.Upsert(req); err != nil {
@@ -276,4 +276,17 @@ func registerAPI(mux *http.ServeMux, cfg *Config, reg *Registry) {
 		}
 		s.hub.ServeSSE(w, r)
 	}))
+}
+
+// rconHint turns a raw network error into something a person can act on.
+func rconHint(err error, addr string) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "authentication failed"):
+		return "wrong RCON password"
+	case strings.Contains(msg, "refused"), strings.Contains(msg, "timeout"),
+		strings.Contains(msg, "no such host"), strings.Contains(msg, "unreachable"):
+		return "cannot reach " + addr + ": check the IP and port, and that the server is running"
+	}
+	return "rcon: " + msg
 }

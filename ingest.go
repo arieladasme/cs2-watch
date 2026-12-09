@@ -72,6 +72,6 @@ func isPanelEcho(line string, mapsCommand string) bool {
 	if mapsCommand != "" && cmd == mapsCommand {
 		return true
 	}
-	return cmd == "status" || cmd == "log on" ||
+	return cmd == "status" || cmd == "log on" || cmd == "nextlevel" || cmd == "echo cs2-watch" ||
 		strings.HasPrefix(cmd, "logaddress_add_http") || strings.HasPrefix(cmd, "logaddress_del_http")
 }

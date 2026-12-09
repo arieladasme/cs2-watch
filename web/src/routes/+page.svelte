@@ -1,6 +1,6 @@
 <script>
 	import { onMount } from 'svelte';
-	import { slide, fade } from 'svelte/transition';
+		import { slide, fade } from 'svelte/transition';
 	import { fmtLine } from '$lib/logline.js';
 	import { t, setLang, currentLang } from '$lib/i18n.svelte.js';
 
@@ -126,7 +126,10 @@
 		if (!token) return;
 		try {
 			const r = await fetch('/api/servers', { headers: { Authorization: `Bearer ${token}` } });
-			if (!r.ok) return;
+			if (!r.ok) {
+				serversLoaded = false; // the token is wrong: show the sign-in field again
+				return;
+			}
 			servers = await r.json();
 			serversLoaded = true;
 			if (!servers.length && !welcomed) {
@@ -234,20 +237,20 @@
 		const command = cmd.trim();
 		cmd = '';
 		histPos = -1;
-		if (command && history[0] !== command) history = [command, ...history].slice(0, 50);
+		if (command && cmdHistory[0] !== command) cmdHistory = [command, ...cmdHistory].slice(0, 50);
 		run(command);
 	}
 
 	// Up/Down walk the commands already sent, like a shell.
-	let history = $state([]);
+	let cmdHistory = $state([]);
 	let histPos = -1;
 	function histKey(e) {
 		if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
 		const next = histPos + (e.key === 'ArrowUp' ? 1 : -1);
-		if (next < -1 || next >= history.length) return;
+		if (next < -1 || next >= cmdHistory.length) return;
 		e.preventDefault();
 		histPos = next;
-		cmd = next === -1 ? '' : history[next];
+		cmd = next === -1 ? '' : cmdHistory[next];
 	}
 
 	// Inline confirmation instead of native dialogs: { kind: 'kick'|'ban'|'cmd', ... }
@@ -423,7 +426,8 @@
 			try {
 				localStorage.setItem('cs2watch_token', decodeURIComponent(hashed[1]));
 			} catch {}
-			history.replaceState(null, '', location.pathname + location.search);
+			// The router rewrites the URL while it starts, so wait for it before hiding the token.
+			setTimeout(() => history.replaceState(history.state, '', location.pathname + location.search), 500);
 		}
 		token = localStorage.getItem('cs2watch_token') ?? '';
 		if (token) loadServers(); // picks a server, which connects the stream
@@ -450,7 +454,7 @@
 			<span class="score"><b class="ct">CT {game.score_ct || 0}</b> : <b class="t">{game.score_t || 0} T</b></span>
 			<span class="count">{hasRoster ? roster.length : (game.players ?? []).length} {t('players')}{#if hasRoster && roster.some((p) => p.bot)} · {roster.filter((p) => !p.bot).length} {t('humans')} / {roster.filter((p) => p.bot).length} {t('bots')}{/if}</span>
 		{/if}
-		{#if !connected}
+		{#if !connected && !serversLoaded}
 			<form class="tokenform" onsubmit={saveToken}>
 				<input type="password" placeholder={t('authToken')} bind:value={tokenInput} />
 				<button>{t('connect')}</button>
@@ -525,8 +529,8 @@
 	{#if form}
 		<form class="srvform" onsubmit={saveServer} transition:slide={dur(160)}>
 			{#if !servers.length && serversLoaded}<p class="welcome">{t('welcome')}</p>{/if}
-			<label>{t('srvId')}<input bind:value={form.id} readonly={form.editing} placeholder="mi-server" /><small>{t('hintId')}</small></label>
-			<label>{t('srvName')}<input bind:value={form.name} placeholder="Mi servidor" /></label>
+			<label>{t('srvId')}<input bind:value={form.id} readonly={form.editing} placeholder="my-server" /><small>{t('hintId')}</small></label>
+			<label>{t('srvName')}<input bind:value={form.name} placeholder="My server" /></label>
 			<label>{t('srvAddr')}<input bind:value={form.game_server} placeholder="192.168.1.50:27015" /><small>{t('hintAddr')}</small></label>
 			<label>
 				{t('srvRcon')}
