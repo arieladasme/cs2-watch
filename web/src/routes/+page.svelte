@@ -18,7 +18,7 @@
 		logFilter.trim() ? lines.filter((l) => l.toLowerCase().includes(logFilter.trim().toLowerCase())) : lines
 	);
 	let tab = $state('log');
-	let meta = $state({ quick_commands: [], maps: [] });
+	let meta = $state({ quick_commands: [], maps: [], next_map: null, recent_maps: [] });
 	let bansList = $state([]);
 	let servers = $state([]);
 	let sel = $state('');
@@ -105,7 +105,7 @@
 		stats = null;
 		bansList = [];
 		game = { map: '', game_state: '', score_ct: '', score_t: '', players: [], roster: [] };
-		meta = { quick_commands: [], maps: [] };
+		meta = { quick_commands: [], maps: [], next_map: null, recent_maps: [] };
 		connect();
 		if (tab === 'bans') loadBans();
 		if (tab === 'stats') loadStats();
@@ -283,7 +283,7 @@
 			headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
 			body: body ? JSON.stringify(body) : undefined
 		});
-		return r.ok ? r.json() : Promise.reject(new Error(r.status));
+		return r.ok ? r.json() : Promise.reject(new Error(String(r.status)));
 	}
 
 	async function loadBans() {
@@ -609,13 +609,15 @@
 							</tr>
 							{#if pending && pending.kind !== 'cmd' && pending.id === p.userid}
 								<tr class="confirmrow">
-									<td colspan="7" role="alert">
-										{t(pending.kind === 'ban' ? 'confirmBan' : 'confirmKick', p.name)}
-										{#if pending.kind === 'ban'}
-											<input class="reason" placeholder={t('banReason')} bind:value={pendingReason} />
-										{/if}
-										<button class="danger" onclick={() => (pending.kind === 'ban' ? ban(p, pendingReason) : kick(p))}>{t('yes')}</button>
-										<button onclick={() => (pending = null)}>{t('no')}</button>
+									<td colspan="7">
+										<div role="alert">
+											{t(pending.kind === 'ban' ? 'confirmBan' : 'confirmKick', p.name)}
+											{#if pending.kind === 'ban'}
+												<input class="reason" placeholder={t('banReason')} bind:value={pendingReason} />
+											{/if}
+											<button class="danger" onclick={() => (pending.kind === 'ban' ? ban(p, pendingReason) : kick(p))}>{t('yes')}</button>
+											<button onclick={() => (pending = null)}>{t('no')}</button>
+										</div>
 									</td>
 								</tr>
 							{/if}
