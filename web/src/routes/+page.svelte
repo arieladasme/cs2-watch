@@ -1,7 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
 		import { slide, fade } from 'svelte/transition';
-	import { fmtLine } from '#lib/logline.js';
+	import { fmtLine, steamProfileUrl } from '#lib/logline.js';
 	import { t, setLang, currentLang } from '#lib/i18n.svelte.js';
 
 	let token = $state('');
@@ -74,6 +74,7 @@
 				lines = ev.data.lines ?? [];
 				chat = ev.data.chat ?? [];
 			} else if (ev.type === 'lines') {
+				lastLineAt = Date.now();
 				lines.push(...ev.data);
 				if (lines.length > 2000) lines = lines.slice(-2000);
 			} else if (ev.type === 'state') {
@@ -101,6 +102,7 @@
 		gotMeta = false;
 		gotStream = false;
 		lines = [];
+		lastLineAt = 0;
 		chat = [];
 		stats = null;
 		bansList = [];
@@ -261,6 +263,40 @@
 	function ask(next) {
 		pending = next;
 		pendingReason = '';
+	}
+
+	// Player menu, opened by right-click on a row or by its ⋯ button (keyboard, touch).
+	let menu = $state(null); // { p, x, y }
+	let menuEl = $state(null);
+	function openMenu(e, p) {
+		e.preventDefault();
+		e.stopPropagation();
+		const r = e.currentTarget.getBoundingClientRect();
+		const byMouse = e.type === 'contextmenu';
+		menu = {
+			p,
+			x: Math.min(byMouse ? e.clientX : r.left, innerWidth - 240),
+			y: Math.min(byMouse ? e.clientY : r.bottom, innerHeight - 190)
+		};
+	}
+	function pick(next) {
+		ask(next);
+		menu = null;
+	}
+	$effect(() => {
+		if (menu) menuEl?.querySelector('button')?.focus();
+	});
+
+	// Feeds the status bar's "last log N s ago".
+	let lastLineAt = $state(0);
+	let now = $state(Date.now());
+	$effect(() => {
+		const id = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(id);
+	});
+	function ago(ms) {
+		const s = Math.max(0, Math.round((now - ms) / 1000));
+		return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`;
 	}
 
 	function kick(p) {
@@ -588,7 +624,7 @@
 					<thead><tr><th>{t('player')}</th><th class="num">K</th><th class="num">D</th><th class="num">A</th><th class="num">HS</th><th class="num">{t('ping')}</th><th></th></tr></thead>
 					<tbody>
 						{#each roster as p}
-							<tr>
+							<tr oncontextmenu={(e) => openMenu(e, p)}>
 								<td class="name" title="A: {p.assists} · HS: {hsPct(p)}{p.addr ? ' · ' + p.addr.split(':')[0] : ''}">
 									<div class={p.team === 'TERRORIST' ? 't' : p.team === 'CT' ? 'ct' : ''}>{p.bot ? '[BOT] ' : ''}{p.name}</div>
 									{#if !p.bot && p.steamid}
@@ -601,10 +637,7 @@
 								<td class="num dim">{hsPct(p)}</td>
 								<td class="num">{p.bot ? '—' : p.ping}</td>
 								<td class="acts">
-									<button class="kickbtn" onclick={() => ask({ kind: 'kick', id: p.userid })}>{t('kick')}</button>
-									{#if !p.bot && p.steamid}
-										<button class="banbtn" onclick={() => ask({ kind: 'ban', id: p.userid })}>{t('ban')}</button>
-									{/if}
+									<button class="morebtn" aria-haspopup="menu" aria-label={t('playerActions', p.name)} onclick={(e) => openMenu(e, p)}>⋯</button>
 								</td>
 							</tr>
 							{#if pending && pending.kind !== 'cmd' && pending.id === p.userid}
@@ -831,7 +864,40 @@
 			<button>{t('send')}</button>
 		</form>
 	</footer>
+	<div class="statusbar">
+		<span><span class="dot" class:on={connected}></span> {connected ? t('statusOn') : t('statusOff')}</span>
+		{#if game.map || server?.map}<span class="hl">{game.map || server.map}</span>{/if}
+		{#if game.game_state}<span>{game.game_state}</span>{/if}
+		{#if server?.online}
+			<span>{server.players}/{server.max_players} {t('players')}</span>
+			<span>{t('srvPing')} {server.ping_ms} ms</span>
+		{/if}
+		{#if lastLineAt}<span>{t('lastLog', ago(lastLineAt))}</span>{/if}
+	</div>
 </div>
+
+<svelte:window
+	onclick={(e) => menu && !menuEl?.contains(e.target) && (menu = null)}
+	onkeydown={(e) => menu && e.key === 'Escape' && (menu = null)}
+	onresize={() => (menu = null)}
+/>
+
+{#if menu}
+	{@const p = menu.p}
+	{@const human = !p.bot && p.steamid}
+	<div class="pmenu" role="menu" aria-label={t('playerActions', p.name)} style="left: {menu.x}px; top: {menu.y}px" bind:this={menuEl}>
+		<div class="pmhead">{p.name}{#if human} · {p.steamid}{/if}</div>
+		<button role="menuitem" onclick={() => pick({ kind: 'kick', id: p.userid })}>{t('kick')}</button>
+		{#if human}
+			<button role="menuitem" class="bad" onclick={() => pick({ kind: 'ban', id: p.userid })}>{t('ban')}…</button>
+			<div class="pmsep"></div>
+			<button role="menuitem" onclick={() => (copySid(p.steamid), (menu = null))}>{t('copySid')}</button>
+			{#if steamProfileUrl(p.steamid)}
+				<a role="menuitem" href={steamProfileUrl(p.steamid)} target="_blank" rel="noopener" onclick={() => (menu = null)}>{t('steamProfile')} ↗</a>
+			{/if}
+		{/if}
+	</div>
+{/if}
 
 <style>
 	:global(html, body) {
@@ -893,19 +959,82 @@
 	aside { border-right: 1px solid #232b33; overflow-y: auto; }
 	table { width: 100%; border-collapse: collapse; }
 	th, td { text-align: left; padding: 0.25rem 0.45rem; border-bottom: 1px solid #1a2128; }
-	th { color: #8a949c; position: sticky; top: 0; background: #101418; }
+	th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: #161c22;
+		color: #aab4bc;
+		font-size: 11px;
+		font-weight: bold;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		white-space: nowrap;
+		border-bottom: 1px solid #2e3842;
+		border-right: 1px solid #232b33;
+	}
+	th:last-child { border-right: none; }
 	.num { text-align: right; font-variant-numeric: tabular-nums; }
 	.dim { color: #7d8992; }
 	.name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.kickbtn, .banbtn {
+	.kickbtn {
 		background: none;
 		border: 1px solid #2a333b;
 		color: #9aa5ad;
-		cursor: pointer;
 		padding: 0.2rem 0.5rem;
 		min-height: 28px;
-		margin-left: 0.35rem;
 	}
+	.kickbtn:hover { color: #e06c60; }
+	.morebtn {
+		background: none;
+		border: 1px solid transparent;
+		color: #9aa5ad;
+		padding: 0 0.5rem;
+		min-height: 28px;
+		min-width: 28px;
+	}
+	.morebtn:hover { background: #1b222a; border-color: #2a333c; color: #e6edf3; }
+	.pmenu {
+		position: fixed;
+		z-index: 10;
+		min-width: 220px;
+		padding: 0.25rem 0;
+		background: #1b222a;
+		border: 1px solid #33404c;
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+	}
+	.pmhead { padding: 0.3rem 0.75rem 0.4rem; color: #8a949c; font-size: 11px; }
+	.pmenu button, .pmenu a {
+		display: block;
+		width: 100%;
+		box-sizing: border-box;
+		background: none;
+		border: none;
+		color: #cdd6dd;
+		padding: 0.45rem 0.75rem;
+		text-align: left;
+		text-decoration: none;
+		font: inherit;
+	}
+	.pmenu button:hover, .pmenu a:hover, .pmenu :focus-visible { background: #23415a; }
+	.pmenu .bad { color: #e06c60; }
+	.pmenu button::first-letter { text-transform: uppercase; }
+	.pmsep { height: 1px; background: #2a333c; margin: 0.25rem 0; }
+	.statusbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		row-gap: 0.2rem;
+		padding: 0.25rem 0.15rem;
+		background: #0c1014;
+		border-top: 1px solid #232b33;
+		color: #8a949c;
+		font-size: 12px;
+	}
+	.statusbar > span { padding: 0 0.6rem; border-right: 1px solid #232b33; white-space: nowrap; }
+	.statusbar > span:last-child { border-right: none; }
+	.statusbar .hl { color: #cdd6dd; }
+	.statusbar .dot { display: inline-block; vertical-align: middle; margin-right: 0.3rem; }
 	.confirmrow td { background: #1a1416; color: #e0b0aa; padding: 0.4rem 0.45rem; }
 	.confirmrow .reason { width: 9rem; margin: 0 0.4rem; }
 	.confirmrow button, .confirm button { margin-left: 0.3rem; min-height: 28px; }
@@ -913,8 +1042,6 @@
 	button.danger { background: #5c2a26; border-color: #8a3d36; }
 	button.danger:hover { background: #7a3530; }
 	:global(:focus-visible) { outline: 2px solid #e8a33d; outline-offset: 1px; }
-	.kickbtn:hover { color: #e06c60; }
-	.banbtn:hover { color: #e8a33d; }
 	.acts { white-space: nowrap; }
 	.servers { border-bottom: 1px solid #232b33; flex: none; }
 	/* Hover and selection move, nothing else: this panel is read while a match is
@@ -942,7 +1069,6 @@
 		background: #1a1710;
 		border-bottom: 1px solid #332a17;
 	}
-	.servers th { font-size: 11px; }
 	.servers tbody tr { cursor: pointer; }
 	.servers tbody tr:hover { background: #151b22; }
 	.servers tr.selected { background: #17202a; }

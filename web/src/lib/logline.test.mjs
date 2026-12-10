@@ -1,7 +1,7 @@
 // node --test src/lib/  (no framework: the formatter is regex over real log lines)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtLine } from './logline.js';
+import { fmtLine, steamProfileUrl } from './logline.js';
 
 const at = (rest) => `09/20/2026 - 16:08:37.760 - ${rest}`;
 
@@ -55,4 +55,10 @@ test('chat becomes a say line and cannot be spoofed into a kill', () => {
 test('console say keeps the text', () => {
 	const f = fmtLine(at(`"Console<0>" say "hola"`));
 	assert.deepEqual([f.kind, f.a.name, f.text], ['say', 'Console', 'hola']);
+});
+
+test('steam profile url from a [U:1:N] id', () => {
+	assert.equal(steamProfileUrl('[U:1:123]'), 'https://steamcommunity.com/profiles/76561197960265851');
+	assert.equal(steamProfileUrl('BOT'), null);
+	assert.equal(steamProfileUrl(undefined), null);
 });

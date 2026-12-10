@@ -99,3 +99,9 @@ export function fmtLine(line) {
 		return { kind: 'world', t, text: x[2] ? `${x[1]} · ${x[2]}` : x[1] };
 	return { kind: '', t, text: rest };
 }
+
+// "[U:1:N]" (the form CS2 logs use) → Steam community profile URL; null for bots and other forms.
+export function steamProfileUrl(sid) {
+	const m = /^\[U:1:(\d+)\]$/.exec(sid ?? '');
+	return m ? `https://steamcommunity.com/profiles/${76561197960265728n + BigInt(m[1])}` : null;
+}
